@@ -12,7 +12,7 @@ from hivla import ModelSpec, build_engine_from_spec, get_adapter
 from hivla.families.openpi import parse_action_layout, split_actions
 from hivla.families import OpenpiFamily
 
-LIBERO_LAYOUT = [["ee_targets", "eef", 6], ["gripper", "gripper", 1]]
+LIBERO_LAYOUT = [["ee_targets", "eef", 6], ["gripper", "eef", 1]]
 CAMERAS = {"agentview": "observation/image", "wrist": "observation/wrist_image"}
 
 
@@ -110,12 +110,12 @@ def test_openpi_backend_requires_config_and_cameras(native, match):
 
 def test_layout_helpers():
     layout = parse_action_layout(LIBERO_LAYOUT)
-    assert layout == [("ee_targets", "eef", 6), ("gripper", "gripper", 1)]
+    assert layout == [("ee_targets", "eef", 6), ("gripper", "eef", 1)]
     actions = np.arange(21, dtype=np.float64).reshape(3, 7)
     chunk = split_actions(actions, layout)
     np.testing.assert_array_equal(chunk["ee_targets"]["eef"], actions[:, :6])
-    np.testing.assert_array_equal(chunk["gripper"]["gripper"], actions[:, 6])
-    assert chunk["gripper"]["gripper"].shape == (3,)
+    np.testing.assert_array_equal(chunk["gripper"]["eef"], actions[:, 6])
+    assert chunk["gripper"]["eef"].shape == (3,)
     assert "joint_targets" not in chunk
     # No layout: everything is joint_targets (ALOHA-style configs).
     assert split_actions(actions, [])["joint_targets"].shape == (3, 7)
@@ -147,7 +147,7 @@ def test_engine_maps_libero_keys_and_splits_actions(monkeypatch):
 
     assert chunk["mode"] == "cartesian_delta"
     assert chunk["ee_targets"]["eef"].shape == (10, 6)
-    assert chunk["gripper"]["gripper"].shape == (10,)
+    assert chunk["gripper"]["eef"].shape == (10,)
     np.testing.assert_allclose(chunk["ee_targets"]["eef"][3], 0.3, rtol=1e-6)
 
 
@@ -178,3 +178,16 @@ def test_bad_observations_are_rejected(monkeypatch, obs_kwargs, match):
     obs = {k: v for k, v in _obs(**obs_kwargs).items() if v is not None}
     with pytest.raises(ValueError, match=match):
         backend.predict(obs)
+
+
+@pytest.mark.parametrize("name", ["openpi_pi05_libero", "rlinf_pi05_libero"])
+def test_builtin_libero_gripper_keyed_by_end_effector(name):
+    # hiRobot keys gripper by end-effector name, like ee_targets; hiBench's
+    # libero driver reads gripper["eef"] only (no fixed "gripper" key).
+    import yaml
+
+    from hivla.core.config import resolve_config
+
+    layout = yaml.safe_load(resolve_config(name).read_text())["native_kwargs"]["action_layout"]
+    names = {field: key for field, key, _ in layout}
+    assert names == {"ee_targets": "eef", "gripper": "eef"}

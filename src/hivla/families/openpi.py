@@ -15,7 +15,7 @@ and does what openpi's eval clients do before sending (``examples/libero/main.py
 ``Policy.infer`` returns unnormalized ``actions (action_horizon, action_dim)``.
 ``native_kwargs.action_layout`` names how they leave the server: a list of
 ``[field, name, size]`` slices, ``field`` in ``ee_targets`` / ``gripper`` /
-``joint_targets``. LIBERO is ``[[ee_targets, eef, 6], [gripper, gripper, 1]]``
+``joint_targets``. LIBERO is ``[[ee_targets, eef, 6], [gripper, eef, 1]]``
 with ``control_mode: cartesian_delta``; without a layout the whole vector is
 ``joint_targets`` (ALOHA, DROID joint configs).
 """

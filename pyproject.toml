@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hivla"
-version = "0.0.3"
+version = "0.0.4"
 description = "A unified serving layer for deploying diverse VLA models."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -36,6 +36,12 @@ tensorrt = ["tensorrt>=10.0"]
 # hivla.client (VlaClient / VlaWsClient) and the remote backend.
 client = ["httpx>=0.27", "websockets>=12.0", "msgpack>=1.0"]
 vision = ["Pillow>=9.0"]
+# hivla.robot (run_episode, chunk_from_dict): drive a hiRobot Robot with a hiVLA server.
+# hiRobot is not on PyPI; install it first (pip install "hirobot @ git+https://github.com/humanoidintelligence/hiRobot").
+# Tested with hiRobot 0.0.2 to 0.0.11.
+robot = ["hirobot>=0.0.2", "hivla[client]"]
+# `hivla mcp`: serve a model's tools to an LLM agent over MCP (the mcp SDK needs Python 3.10+).
+mcp = ["mcp>=2.3,<3; python_version >= '3.10'", "Pillow>=9.0", "hivla[client]"]
 server = ["fastapi>=0.110", "uvicorn>=0.27", "websockets>=12.0", "msgpack>=1.0"]
 # `hivla route` (the load-balancing gateway) needs both server and client:
 # pip install 'hivla[server,client]'

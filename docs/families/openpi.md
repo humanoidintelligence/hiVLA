@@ -45,7 +45,7 @@ native_kwargs:
   image_size: [224, 224]
   action_layout:           # how the action vector leaves the server
     - [ee_targets, eef, 6]
-    - [gripper, gripper, 1]
+    - [gripper, eef, 1]
 
 policy:
   action_dim: 7
@@ -77,7 +77,7 @@ policy:
 `action_layout` cuts `actions (action_horizon, action_dim)` left to right.
 `field` is `ee_targets` (kept `(T, size)`), `gripper` (`(T,)` per name) or
 `joint_targets`. For LIBERO the 7-D action becomes `ee_targets["eef"]`
-`(10, 6)` (delta position + delta axis-angle) and `gripper["gripper"]` `(10,)`,
+`(10, 6)` (delta position + delta axis-angle) and `gripper["eef"]` `(10,)`,
 with `mode: cartesian_delta`. ALOHA and DROID joint configs leave
 `action_layout` out and get `joint_targets`.
 
@@ -102,4 +102,4 @@ hiRobot's LIBERO driver over `/ws` msgpack, 500 episodes per suite:
   `hivla route` instead.
 - The LIBERO gripper comes back in [-1, 1] (-1 open, +1 closed), the old LIBERO
   driver's convention, not hiRobot's 0-closed / 1-open opening. A robot that
-  expects the opening needs `policy.gripper_range: {gripper: [1, -1]}`.
+  expects the opening needs `policy.gripper_range: {eef: [1, -1]}`.

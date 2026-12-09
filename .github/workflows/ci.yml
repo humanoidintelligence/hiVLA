@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "ruff>=0.4"
+      # F-rules only: the full ruleset also flags pyupgrade rewrites that conflict
+      # with the py39 target (see CLAUDE.md "Commands").
+      - run: ruff check src tests --select F
+
+  test:
+    name: test (py${{ matrix.python }}, ${{ matrix.extras }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # dev = core + server/client test deps. No GPU, network or model weights:
+        # family packages are faked; torch tests skip unless torch is installed.
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        extras: [dev]
+        include:
+          # Optional extras that the tests exercise when present, with the newest
+          # hiRobot tag (runs the hiRobot contract tests).
+          - {python: "3.12", extras: all}
+          # Oldest dependency versions pyproject.toml allows, oldest hiRobot it allows.
+          - {python: "3.9", extras: minimum}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          case "${{ matrix.extras }}" in
+            dev)     pip install -e ".[dev]" ;;
+            all)     pip install "hirobot @ git+https://github.com/humanoidintelligence/hiRobot@v0.0.11" \
+                       && pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+                       -e ".[dev,vision,torch,robot,mcp]" ;;
+            minimum) pip install "numpy==1.21.*" "pydantic==2.0.*" "pyyaml==6.0.*" \
+                       "hirobot @ git+https://github.com/humanoidintelligence/hiRobot@v0.0.2" \
+                       && pip install -e ".[dev,robot]" ;;
+          esac
+      - run: pip list
+      - name: Test
+        run: python -m pytest -q -rs
+
+  package:
+    # Build the sdist and wheel, install the wheel outside the source tree, and
+    # check every built-in config ships and resolves without weights.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build
+      - run: python -m build
+      - name: Install the wheel and inspect every built-in config
+        working-directory: /tmp
+        env:
+          # Checkpoint roots some configs reference; inspect does not read them.
+          HIVLA_MODELS: /nonexistent
+          OPENPI_DATA_HOME: /nonexistent
+          RLINF_CKPT: /nonexistent
+        run: |
+          pip install "$GITHUB_WORKSPACE"/dist/*.whl
+          hivla --version
+          python - <<'EOF'
+          import hivla
+          from hivla.core.config import builtin_configs
+          assert "site-packages" in hivla.__file__, hivla.__file__
+          names = builtin_configs()
+          assert names, "no built-in configs in the wheel"
+          print(f"{len(names)} configs: {', '.join(names)}")
+          EOF
+          for c in $(python -c "from hivla.core.config import builtin_configs; print(' '.join(builtin_configs()))"); do
+            echo "== $c"; hivla inspect --config "$c" > /dev/null
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/

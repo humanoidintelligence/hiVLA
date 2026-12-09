@@ -18,6 +18,7 @@ hiVLA 提供的服务是 `observation → action chunk`。预处理（重命名�
 - [线协议](#线协议)
 - [客户端](#客户端hivlaclient)
 - [路由器](#路由器)
+- [MCP 服务](#mcp-服务)
 - [服务配置](#服务配置)
 - [CLI](#cli)
 - [ModelSpec](#modelspec)
@@ -277,6 +278,77 @@ Python：`hivla.serving.router.create_router_app(backends, policy="round_robin",
 返回 FastAPI app，`run_router(...)`（参数相同，外加 `host`、`port`）运行它。`hivla.serving.router.make_policy(name)`
 构建一个路由策略。
 
+## MCP 服务
+
+`hivla mcp` 把一个模型部署成 [MCP](https://modelcontextprotocol.io) 服务，LLM agent（Claude Code、Claude Desktop、
+hiAgent 或任何 MCP 客户端）可以向它要动作 chunk。它只做预测，没有工具会让机器人动。需要 Python 3.10 或更新版本和
+`mcp` extra（`pip install 'hivla[mcp]'`）。
+
+模型从两处之一来：
+
+- `--endpoint URL`：一个已经在运行的 `hivla serve`。模型留在自己的环境里，MCP 服务在任何装了 `hivla[mcp]` 的环境里运行。
+- `--config X`：模型加载在 MCP 服务自己的进程里。用于 `echo_example`、小模型和测试。
+
+```bash
+hivla mcp --endpoint http://127.0.0.1:8000                # stdio，由客户端启动
+hivla mcp --config echo_example --transport http --port 8100   # streamable HTTP，路径 /mcp
+claude mcp add hivla -- hivla mcp --endpoint http://127.0.0.1:8000
+```
+
+选项：`--api-key` 和 `--timeout`（用于 `--endpoint`）、`--transport stdio|http`、`--host`（默认 `127.0.0.1`）、`--port`、
+`--path`（默认 `/mcp`）、`--name`（默认 `hivla-<模型名>`）、`--keep`（保留最近几个 chunk 的数组可读，默认 8）。
+
+HTTP 传输没有认证。路径参数（`.npy` 文件、图像）从 MCP 服务所在机器的磁盘读取，所以能连上端口的人都能让它把本机文件读进模型。
+保持默认的本机地址，或者只在可信网络里开放端口。
+
+### 工具
+
+| 工具 | 做什么 | readOnly | idempotent |
+|---|---|---|---|
+| `describe_model` | 模型的 `/metadata`：action horizon、`n_action_steps`、控制模式、相机、状态布局、关节名、夹爪、`stateful`、`observe` | true | true |
+| `predict_actions` | `{observation}` -> 一段动作 chunk，不执行 | 无状态模型 true，有状态模型 false | 同左 |
+| `reset_session` | 开始一个 episode。有状态模型在第一次 `predict_actions` 之前必须先调它 | false | true |
+
+每个工具都是 `destructiveHint: false`、`openWorldHint: false`、`_meta.category: "policy"`。
+
+`observation` 使用 hiRobot `Observation` 的字段，形状和 hiRobot `get_observation` 返回的 `data.observation` 相同：
+
+- `joint_pos`、`joint_vel`、`joint_torque`：按模型关节顺序的列表，或者 `{关节名: 值}`，要写全 `joint_names` 里的每个关节
+  （模型要报 `joint_names`）。
+- 其他数组（`base_*`、`ee_poses[名字]`）：嵌套列表、`.npy` 文件的绝对路径，或 `data:application/x-npy;base64,...`。
+  不接受 pickle 的数组。
+- `images`：`{相机: 字符串}`，字符串是绝对路径、base64 或 `data:image/...;base64,` URI，解码成 HxWx3 uint8。
+- `gripper`、`instruction`、`extra`、`base_frame`、`stamps` 原样传入；`images` 里各相机的 `stamps` 变成 `image_timestamps`。
+
+`predict_actions` 还有一个可选参数 `frames`，`{字段: 坐标系名}`，把 hiRobot `get_observation` 结果里的 `frames` 原样传进来
+（键带不带 `observation.` 前缀都行）。hiVLA 不知道机器人的坐标系，只照抄：`chunk.ee_targets` 用 `ee_poses` 的坐标系，
+`chunk.base_target` 用 `base_position` 的坐标系（或观测的 `base_frame`），写进结果的 `frames` 和资源的 `_meta.frame`。
+没传就不写坐标系，ee_targets 和输入的 ee_poses 在同一个坐标系里。
+
+`predict_actions` 返回的 `data` 是 `{mode, horizon, n_action_steps, chunk, latency_ms}`。`chunk` 里是模型设置了的
+`ActionChunk` 字段。不超过 64 个元素的数组写成 JSON 列表；更大的写成 `{uri, dtype, shape}`，结果里另有一个
+`resource_link` 块，客户端用 `resources/read` 读取 `.npy` 字节（`application/x-npy`）。很长但不是数值的数组或列表（比如 `extra` 里的字符串）
+改成 JSON 资源：`data` 里是 `{uri, mimeType: "application/json", length}`，读出来是 JSON 列表。URI 形如
+`hivla://<模型>/chunk/ee_targets.eef/3`。最近 `--keep` 个 chunk 可读，更早的 URI 返回 JSON-RPC 错误 `-32002`。
+
+### 结果和错误码
+
+每个结果，成功或失败，都带 `structuredContent` `{ok, code, message, data, frames}`，这是 hi* 各 MCP 服务共用的格式
+（hiRobot 的 MCP 服务也用它）。文字块第一行是 `<tool>: ok` 或 `<tool> failed: <CODE>: <message>`，后面是 `data` 的紧凑 JSON。
+
+| code | 什么时候 |
+|---|---|
+| `OK` | 成功 |
+| `INVALID_INPUT` | 参数或观测字段错、模型拒绝的输入，或有状态模型还没 reset（message 会提示调用 `reset_session`） |
+| `BUSY` | 有状态模型被另一个 session 占着（最后一次 reset 的是别的调用方） |
+| `BACKEND_UNAVAILABLE` | `--endpoint` 服务没开，或回 5xx（504 除外） |
+| `TIMEOUT` | 请求 `--endpoint` 服务超时（或回 504） |
+| `INTERNAL` | 其他情况，包括 `--api-key` 不对（401 / 403：要改配置，重试没用） |
+
+在 Python 里，`hivla.serving.mcp.ModelTools.from_config(config)` / `ModelTools.from_endpoint(url)` 持有这些工具，不依赖 SDK；
+`build_server(tools)` 返回一个 `mcp` 低层 `Server`（可以用 `mcp.Client(server)` 在进程内调用）；
+`serve_mcp(config=... | endpoint=..., transport=...)` 运行它。
+
 ## 服务配置
 
 `hivla serve` / `hivla inspect` 通过 `load_config` 读取的 YAML 文件。字符串值里，`~` 展开为主目录，
@@ -349,6 +421,7 @@ server:
 | `hivla serve --config PATH [--host H] [--port P]` | 构建引擎、加载模型，提供 HTTP + WebSocket 服务（阻塞） |
 | `hivla launch --config PATH [--env ENV] [--host H] [--port P] [--ready-timeout S] [--log FILE]` | 用配置里 `launch.env`（conda 环境名、前缀或解释器路径）的 Python 运行 `hivla serve`，等到 `/health` 应答 |
 | `hivla route --config PATH [--host H] [--port P]` | 按配置的 `router:` 部分运行[路由器](#路由器) |
+| `hivla mcp (--config PATH \| --endpoint URL) [--transport stdio\|http] ...` | 通过 [MCP](#mcp-服务) 把模型的工具提供给 LLM agent |
 
 ## ModelSpec
 

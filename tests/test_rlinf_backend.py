@@ -11,7 +11,7 @@ import pytest
 from hivla import ModelSpec, build_engine_from_spec, get_adapter
 from hivla.families import RlinfFamily
 
-LIBERO_LAYOUT = [["ee_targets", "eef", 6], ["gripper", "gripper", 1]]
+LIBERO_LAYOUT = [["ee_targets", "eef", 6], ["gripper", "eef", 1]]
 CAMERAS = {"agentview": "main_images", "wrist": "wrist_images"}
 
 
@@ -128,8 +128,8 @@ def test_engine_maps_libero_keys_and_splits_actions(monkeypatch):
     np.testing.assert_array_equal(env_obs["states"][0], np.arange(8))
     assert env_obs["task_descriptions"] == ["task 0"]
     assert chunk["ee_targets"]["eef"].shape == (5, 6)
-    assert chunk["gripper"]["gripper"].shape == (5,)
-    np.testing.assert_allclose(chunk["gripper"]["gripper"], np.arange(5) / 10.0)
+    assert chunk["gripper"]["eef"].shape == (5,)
+    np.testing.assert_allclose(chunk["gripper"]["eef"], np.arange(5) / 10.0)
     assert chunk["mode"] == "cartesian_delta"
 
 
@@ -141,7 +141,7 @@ def test_predict_batch_is_one_forward_pass(monkeypatch):
     assert env_obs["main_images"].shape == (3, 256, 256, 3)
     assert env_obs["task_descriptions"] == ["task 0", "task 1", "task 2"]
     for b, chunk in enumerate(out):
-        np.testing.assert_allclose(chunk["gripper"]["gripper"], b + np.arange(5) / 10.0)
+        np.testing.assert_allclose(chunk["gripper"]["eef"], b + np.arange(5) / 10.0)
     assert calls["predict"][0][2] is None  # no seed: RLinf's default torch.randn
 
 

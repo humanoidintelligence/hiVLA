@@ -41,7 +41,7 @@ native_kwargs:
   image_size: [224, 224]
   action_layout:           # how the action vector leaves the server
     - [ee_targets, eef, 6]
-    - [gripper, gripper, 1]
+    - [gripper, eef, 1]
 
 policy:
   action_dim: 7
@@ -72,7 +72,7 @@ policy:
 
 `action_layout` 从左到右切 `actions (action_horizon, action_dim)`。`field` 是 `ee_targets`（保持 `(T, size)`）、
 `gripper`（每个名字 `(T,)`）或 `joint_targets`。LIBERO 的 7 维动作变成 `ee_targets["eef"]` `(10, 6)`（位置增量
-加轴角增量）和 `gripper["gripper"]` `(10,)`，`mode: cartesian_delta`。ALOHA 和 DROID 的关节配置不设
+加轴角增量）和 `gripper["eef"]` `(10,)`，`mode: cartesian_delta`。ALOHA 和 DROID 的关节配置不设
 `action_layout`，得到 `joint_targets`。
 
 LIBERO 的机器人一侧照 openpi 的评测来：两路图像发送前旋转 180°，`joint_pos` 放 8 维状态（末端位置 3 |
@@ -93,4 +93,4 @@ LIBERO 的机器人一侧照 openpi 的评测来：两路图像发送前旋转 1
 - `Policy.infer` 一次只接受一个观测，所以并发请求排队执行；`max_batch_size > 1` 不会把它们合批。改为在
   `hivla route` 后面跑多个服务。
 - LIBERO 的夹爪返回 [-1, 1]（-1 张开，+1 闭合），这是旧 LIBERO driver 的约定，不是 hiRobot 的开合度（0 闭合，
-  1 张开）。要开合度的机器人需要 `policy.gripper_range: {gripper: [1, -1]}`。
+  1 张开）。要开合度的机器人需要 `policy.gripper_range: {eef: [1, -1]}`。

@@ -55,6 +55,24 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("configs", help="List the built-in configs (names usable as --config).")
 
+    mcp = sub.add_parser(
+        "mcp", help="Serve a model's tools to an LLM agent over MCP (needs hivla[mcp]).")
+    source = mcp.add_mutually_exclusive_group(required=True)
+    source.add_argument("--config", help=_CONFIG_HELP + " Loads the model in this process.")
+    source.add_argument("--endpoint", help="URL of a running `hivla serve` to use instead.")
+    mcp.add_argument("--api-key", default=None, help="API key of the --endpoint server.")
+    mcp.add_argument("--timeout", type=float, default=10.0,
+                     help="Seconds per request to the --endpoint server.")
+    mcp.add_argument("--transport", choices=("stdio", "http"), default="stdio",
+                     help="stdio (default) or streamable HTTP.")
+    mcp.add_argument("--host", default="127.0.0.1",
+                     help="HTTP host (default local only).")
+    mcp.add_argument("--port", type=int, default=8000, help="HTTP port.")
+    mcp.add_argument("--path", default="/mcp", help="HTTP path.")
+    mcp.add_argument("--name", default=None, help="Server name (default hivla-<model name>).")
+    mcp.add_argument("--keep", type=int, default=8,
+                     help="How many chunks' array resources stay readable (default 8).")
+
     return parser
 
 
@@ -137,6 +155,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
+    if args.command == "mcp":
+        return _mcp(args)
+
     if args.command == "configs":
         from hivla.core.config import builtin_configs, config_root
 
@@ -146,6 +167,37 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     parser.print_help()
+    return 0
+
+
+def _mcp(args: argparse.Namespace) -> int:
+    """Serve one model's tools over MCP until the client goes away."""
+    import importlib.util
+    import logging
+
+    if importlib.util.find_spec("mcp") is None:
+        if sys.version_info < (3, 10):
+            print("hivla mcp: the MCP server needs Python 3.10 or newer (the mcp package "
+                  f"does not support Python {sys.version_info[0]}.{sys.version_info[1]})",
+                  file=sys.stderr)
+        else:
+            print("hivla mcp: the MCP server needs the mcp package: pip install 'hivla[mcp]'",
+                  file=sys.stderr)
+        return 1
+    # stdout is the MCP stream under stdio: logs go to stderr.
+    logging.basicConfig(level=logging.INFO, stream=sys.stderr,
+                        format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    from hivla.serving.mcp import serve_mcp
+
+    try:
+        serve_mcp(config=args.config, endpoint=args.endpoint, api_key=args.api_key,
+                  timeout=args.timeout, transport=args.transport, host=args.host,
+                  port=args.port, path=args.path, name=args.name, keep=args.keep)
+    except (ValueError, FileNotFoundError, ImportError) as exc:
+        print(f"hivla mcp: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        pass
     return 0
 
 

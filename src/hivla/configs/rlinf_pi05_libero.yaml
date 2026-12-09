@@ -15,7 +15,7 @@
 #     -> main_images, wrist_images (openpi's LiberoInputs + ResizeImages(224) in-model)
 #   joint_pos (8,) = eef pos 3 | eef axis-angle 3 | gripper qpos 2 -> states
 #   instruction -> task_descriptions
-#   ee_targets.eef (5, 6) delta pos + delta axis-angle, gripper.gripper (5,) in [-1, 1]
+#   ee_targets.eef (5, 6) delta pos + delta axis-angle, gripper.eef (5,) in [-1, 1]
 #
 # RLinf returns only the executed chunk (num_action_chunks: 5 in its LIBERO evals);
 # num_steps is the flow-matching denoise step count (RLinf's evals use 3-5).
@@ -36,7 +36,7 @@ native_kwargs:
   seed: 0
   action_layout:
     - [ee_targets, eef, 6]
-    - [gripper, gripper, 1]
+    - [gripper, eef, 1]
 
 runtime:
   device: cuda

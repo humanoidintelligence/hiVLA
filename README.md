@@ -8,6 +8,8 @@
 
 **English** | [简体中文](./README.zh-CN.md) · **Docs:** [Model families](docs/families/README.md) · [API reference](docs/api.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
+**Companions:** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiWBC](https://github.com/humanoidintelligence/hiWBC) · [hiTool](https://github.com/humanoidintelligence/hiTool) · [hiAgent](https://github.com/humanoidintelligence/hiAgent) · [hiApp](https://github.com/humanoidintelligence/hiApp)
+
 <!-- families-gallery:start -->
 
 <table>
@@ -31,6 +33,7 @@
   - [Install for a real model](#install-for-a-real-model)
   - [Worked example: GR00T N1.6 on the Fourier GR-1](#worked-example-gr00t-n16-on-the-fourier-gr-1)
   - [Drive a hiRobot robot](#drive-a-hirobot-robot)
+  - [AI agents (MCP)](#ai-agents-mcp)
 - [Architecture](#architecture)
 - [Repository structure](#repository-structure)
 - [Performance](#performance)
@@ -79,20 +82,9 @@ the action fields the robot understands.
 
 hiVLA serves models. With [hiRobot](https://github.com/humanoidintelligence/hiRobot)
 installed, `hivla.robot.run_episode` also runs a served model on a robot, in
-simulation or on hardware; it is a minimal loop, and the full agent loop lives
-in hiAgent.
-
-> [!NOTE]
-> **Companion projects.**
-> [hiRobot](https://github.com/humanoidintelligence/hiRobot) is the robot side:
-> one interface for different robots, which reads observations and checks every
-> command. hiVLA's requests and replies use hiRobot's `Observation` and
-> `ActionChunk` field names; only `hivla.robot` imports hiRobot, when it is called.
-> [hiWBC](https://github.com/humanoidintelligence/hiWBC) handles whole-body
-> balance and walking below hiRobot.
-> [hiAgent](https://github.com/humanoidintelligence/hiAgent), the agentic
-> operating layer, calls hiVLA through `hivla.client` inside its own loop and
-> plays the returned chunks on hiRobot.
+simulation or on hardware; it is a minimal loop. The full agent loop lives in
+[hiAgent](https://github.com/humanoidintelligence/hiAgent), which calls hiVLA
+through `hivla.client` and plays the returned chunks on hiRobot.
 
 > [!WARNING]
 > **Status: early development.** APIs are unstable and may change.
@@ -267,6 +259,13 @@ for its tokenizer).
 
 ### Drive a hiRobot robot
 
+[hiRobot](https://github.com/humanoidintelligence/hiRobot) is the robot side:
+one `Robot` interface for different robots, which reads observations and checks
+every command before it reaches the hardware. On a humanoid,
+[hiWBC](https://github.com/humanoidintelligence/hiWBC) runs below it and keeps
+the robot balanced and walking. hiVLA does not import hiRobot; only
+`hivla.robot` does, when you call it.
+
 `hivla.robot.run_episode` runs a served model on a hiRobot `Robot`. The robot's
 environment needs hiRobot and `hivla[client]`, none of the model's packages:
 
@@ -292,6 +291,23 @@ To try it with no weights, serve XPolicyLab's `demo_policy` for the MuJoCo G1
 (`src/hivla/configs/xpolicylab_demo_g1.yaml`, see the [XPolicyLab guide](docs/families/xpolicylab.md))
 and run the code above from hiRobot's environment.
 
+### AI agents (MCP)
+
+`hivla mcp` serves a model to an LLM agent (Claude Code, Claude Desktop, hiAgent)
+as an MCP server with three tools: `describe_model`, `predict_actions` (an
+observation in, one chunk out, nothing executed) and `reset_session`. Results
+use the shape the hi* MCP servers share, with
+[hiTool](https://github.com/humanoidintelligence/hiTool) (perception and
+planning tools) and hiRobot's own MCP server, so one agent can connect to all
+three. It needs Python 3.10+ and `pip install 'hivla[mcp]'`:
+
+```bash
+hivla serve --config echo_example --port 8000 &       # or any model, in its own env
+claude mcp add hivla -- hivla mcp --endpoint http://127.0.0.1:8000
+```
+
+The tools, arguments and error codes are in the [API reference](docs/api.md#mcp-server).
+
 ## Architecture
 
 The caller sends a plain observation and gets back a ready-to-run action chunk.
@@ -300,13 +316,15 @@ GR00T use for their own deployments. The caller's client
 does not change when you switch models, and it needs only numpy plus an HTTP /
 WebSocket library (`hivla[client]`), none of the model's dependencies.
 
-![hiVLA architecture, drawn like a server: the model on top, callers at the bottom, and a request travelling up. On top, the model code (lerobot, openpi, Isaac-GR00T, starVLA, XPolicyLab, RLinf) and checkpoints that the backends load. Inside hiVLA, from the top: the ModelBackend (native families lerobot, openpi, gr00t, starvla, xpolicylab, rlinf in their own env, or generic on the runtimes torch, onnx, tensorrt, echo, remote), VlaPolicy (input transforms ConcatState, RenameKeys and the family's transforms, the backend, then the family's output transforms, RenameKeys, GripperToOpening and the chunk check against hiRobot's ActionChunk rules), the InferenceEngine (observation cache, dynamic batching, one session at a time for a stateful model), the Server (/act, /reset, /observe, /ws, /metadata, /health, optional api_key), the network (JSON or msgpack, no pickle) and hivla.client (in the caller; numpy only; hivla.robot drives a hiRobot Robot with it). On the right, configs/*.yaml (a path or a built-in name) become a ModelSpec, a FamilyAdapter and build_engine, which builds the stack; beside it /metadata, hivla.protocol, hivla inspect and AsyncInferenceEngine. On the left, one env per family (hivla launch starts it from any env) and the optional hivla route gateway in front of a pool. At the bottom, hiAgent sends observations to hiVLA over the network and gets action chunks back, and exchanges Action and Observation with hiRobot in-process; hiVLA follows hiRobot's field names and rules without importing it.](assets/architecture.png)
+![hiVLA architecture, drawn like a server: the model on top, callers at the bottom, and a request travelling up. On top, the model code (lerobot, openpi, Isaac-GR00T, starVLA, XPolicyLab, RLinf) and checkpoints that the backends load. Inside hiVLA, from the top: the ModelBackend (native families lerobot, openpi, gr00t, starvla, xpolicylab, rlinf in their own env, or generic on the runtimes torch, onnx, tensorrt, echo, remote), VlaPolicy (input transforms ConcatState, RenameKeys and the family's transforms, the backend, then the family's output transforms, RenameKeys, GripperToOpening and the chunk check against hiRobot's ActionChunk rules), the InferenceEngine (observation cache, dynamic batching, one session at a time for a stateful model), the Server (/act, /reset, /observe, /ws, /metadata, /health, optional api_key), the network (JSON or msgpack, no pickle) and two callers side by side: hivla mcp (the MCP server, with the tools describe_model, predict_actions and reset_session; it returns one chunk without executing it and holds no robot; it reaches the Server with --endpoint or builds its own engine with --config) and hivla.client (VlaClient over HTTP, VlaWsClient over WebSocket, in the robot's process, where hivla.robot.run_episode drives a hiRobot Robot: get_observation, /act, send_action). On the right, configs/*.yaml (a path or a built-in name) become a ModelSpec, a FamilyAdapter and build_engine, which builds the stack; beside it /metadata, hivla.protocol, hivla inspect and AsyncInferenceEngine. On the left, one env per family (hivla launch starts it from any env) and the optional hivla route gateway in front of a pool. At the bottom, hiAgent (or any MCP client, such as Claude Code) sends observations to hivla mcp over MCP (stdio or streamable HTTP) and gets action chunks back, then runs them on the robot itself through hiRobot's own MCP server (get_observation, send_actions). hiRobot exchanges observations and actions with hivla.client through hivla.robot, in-process. The companions are optional: the server and hivla mcp import neither, hivla.robot imports hiRobot only when it runs, and everywhere else hiVLA follows hiRobot's Observation / ActionChunk field names and rules without importing it.](assets/architecture.png)
 
 Read the diagram from the bottom up, the way a request travels:
 
 1. **`hivla.client`** (`VlaClient` over HTTP, `VlaWsClient` over WebSocket)
    encodes the observation and sends it, as JSON (arrays in base64) or msgpack
-   (arrays as raw bytes). Nothing is pickled.
+   (arrays as raw bytes). Nothing is pickled. **`hivla mcp`** sits beside it:
+   with `--endpoint` it sends the agent's observation the same way and returns
+   the chunk as an MCP tool result.
 2. **`Server`** receives it on `/act` or `/ws`. `/metadata` tells the caller what
    the model expects and returns (cameras, state layout, joint names, action
    horizon, whether it is stateful) and `/health` is for probes. `/reset` starts
@@ -345,6 +363,9 @@ Core concepts:
 
 ## Repository structure
 
+<details>
+<summary><b>Show the tree</b></summary>
+
 ```
 hiVLA/
 ├── src/hivla/
@@ -362,6 +383,7 @@ hiVLA/
 │   │   ├── engine.py        # InferenceEngine / AsyncInferenceEngine: cache, batching, sessions
 │   │   ├── server.py        # FastAPI app: /act, /reset, /observe, /metadata, /health, /ws
 │   │   ├── router.py        # `hivla route` and its routing policies
+│   │   ├── mcp.py           # `hivla mcp`: the model's tools over MCP
 │   │   └── launch.py        # `hivla launch`: serve a model with its own env's Python
 │   ├── runtimes/            # run one checkpoint format (used by `generic`)
 │   │   ├── base.py          # ModelBackend interface
@@ -386,6 +408,8 @@ hiVLA/
 ├── CHANGELOG.md             # changes in each release (CHANGELOG.zh-CN.md: Chinese)
 └── CONTRIBUTING.md          # what each kind of change needs
 ```
+
+</details>
 
 What changed in each release is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -474,6 +498,7 @@ each kind of change needs and how to report what you ran.
 ## Contact
 
 - [Peng Li](https://artpli.github.io): pengli.ds [at] gmail.com
+- [Xipeng Qiu](https://xpqiu.github.io): xpqiu [at] fudan.edu.cn
 
 ## Citation
 

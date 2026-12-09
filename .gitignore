@@ -70,3 +70,8 @@ cache/
 
 # Agent memory (local notes mirrored from ~/.claude; not source)
 memory/
+
+# Claude Code: only the dev rules and the leader's subagents are tracked
+.claude/*
+!.claude/rules/
+!.claude/agents/

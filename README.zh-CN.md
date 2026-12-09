@@ -8,6 +8,8 @@
 
 [English](./README.md) | **简体中文** · **文档：** [模型系列](docs/families/README.zh-CN.md) · [API 参考](docs/api.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md) · [贡献指南](CONTRIBUTING.md)
 
+**配套项目：** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiWBC](https://github.com/humanoidintelligence/hiWBC) · [hiTool](https://github.com/humanoidintelligence/hiTool) · [hiAgent](https://github.com/humanoidintelligence/hiAgent) · [hiApp](https://github.com/humanoidintelligence/hiApp)
+
 <!-- families-gallery:start -->
 
 <table>
@@ -31,6 +33,7 @@
   - [为真实模型安装](#为真实模型安装)
   - [完整示例：在 Fourier GR-1 上部署 GR00T N1.6](#完整示例在-fourier-gr-1-上部署-gr00t-n16)
   - [驱动 hiRobot 机器人](#驱动-hirobot-机器人)
+  - [AI agent（MCP）](#ai-agentmcp)
 - [架构](#架构)
 - [仓库结构](#仓库结构)
 - [性能](#性能)
@@ -67,16 +70,8 @@ hiVLA 通过网络部署视觉-语言-动作（VLA）模型。把它指向一个
   或为了缓存命中用 consistent-hash）；某个后端挂掉时立刻返回错误，调用方不会卡住。
 
 hiVLA 负责部署模型。装了 [hiRobot](https://github.com/humanoidintelligence/hiRobot) 时，`hivla.robot.run_episode`
-还能把部署好的模型跑在机器人上，仿真或真机都行；它只是一个最小的循环，完整的 agent 循环在 hiAgent 里。
-
-> [!NOTE]
-> **配套项目。**
-> [hiRobot](https://github.com/humanoidintelligence/hiRobot) 是机器人一侧：用一个接口控制不同的机器人，
-> 读取观测并检查每一条命令。hiVLA 的请求和回复使用 hiRobot 的 `Observation` 和 `ActionChunk` 字段名；
-> 只有 `hivla.robot` 在被调用时才导入 hiRobot。
-> [hiWBC](https://github.com/humanoidintelligence/hiWBC) 在 hiRobot 下面负责全身平衡和行走。
-> [hiAgent](https://github.com/humanoidintelligence/hiAgent) 是 agent 操作层，在自己的循环里通过
-> `hivla.client` 调用 hiVLA，再把返回的 chunk 在 hiRobot 上执行。
+还能把部署好的模型跑在机器人上，仿真或真机都行；它只是一个最小的循环。完整的 agent 循环在
+[hiAgent](https://github.com/humanoidintelligence/hiAgent) 里，它通过 `hivla.client` 调用 hiVLA，再把返回的 chunk 在 hiRobot 上执行。
 
 > [!WARNING]
 > **状态：早期开发阶段。** API 不稳定，可能会变。
@@ -227,6 +222,10 @@ python scripts/smoke_gr00t_n1d6.py --config gr00t_n1d6_gr1 --iters 10
 
 ### 驱动 hiRobot 机器人
 
+[hiRobot](https://github.com/humanoidintelligence/hiRobot) 是机器人一侧：用一个 `Robot` 接口控制不同的机器人，
+读取观测，并在每条命令到达硬件之前检查它。人形机器人上，[hiWBC](https://github.com/humanoidintelligence/hiWBC)
+在它下面负责平衡和行走。hiVLA 不导入 hiRobot，只有 `hivla.robot` 在被调用时才导入。
+
 `hivla.robot.run_episode` 把部署好的模型跑在一个 hiRobot `Robot` 上。机器人那边的环境只需要 hiRobot 和
 `hivla[client]`，不需要模型的任何包：
 
@@ -248,18 +247,33 @@ print(result.steps, result.chunks, result.stopped_by)   # 100 50 max_steps
 不用权重也能试：为 MuJoCo G1 部署 XPolicyLab 的 `demo_policy`（`src/hivla/configs/xpolicylab_demo_g1.yaml`，见
 [XPolicyLab 指南](docs/families/xpolicylab.zh-CN.md)），再在 hiRobot 的环境里运行上面的代码。
 
+### AI agent（MCP）
+
+`hivla mcp` 把模型作为 MCP 服务提供给 LLM agent（Claude Code、Claude Desktop、hiAgent），有三个工具：
+`describe_model`、`predict_actions`（给一个观测，返回一段 chunk，不执行）和 `reset_session`。结果格式是 hi* 各 MCP 服务共用的，
+和 [hiTool](https://github.com/humanoidintelligence/hiTool)（感知和规划工具）、hiRobot 自带的 MCP 服务一样，所以一个 agent
+可以同时连这三个。需要 Python 3.10+ 和 `pip install 'hivla[mcp]'`：
+
+```bash
+hivla serve --config echo_example --port 8000 &       # 或任何模型，在它自己的环境里
+claude mcp add hivla -- hivla mcp --endpoint http://127.0.0.1:8000
+```
+
+工具、参数和错误码见 [API 参考](docs/api.zh-CN.md#mcp-服务)。
+
 ## 架构
 
 调用方发来一份原始的观测，拿回一段可以直接执行的 action chunk。所有和模型相关的处理都在服务端完成，
 openpi 和 GR00T 自己部署时也是这样划分的。换模型时调用方的客户端不用改，而且它只需要 numpy 和一个
 HTTP / WebSocket 库（`hivla[client]`），不需要模型的任何依赖。
 
-![hiVLA 架构图，画法像一台服务器：模型在上，调用方在下，请求从下往上走。最上面是模型代码（lerobot、openpi、Isaac-GR00T、starVLA、XPolicyLab、RLinf）和后端加载的 checkpoint。hiVLA 内部从上往下：ModelBackend（原生系列 lerobot、openpi、gr00t、starvla、xpolicylab、rlinf，各在自己的环境里，或跑在 runtime torch、onnx、tensorrt、echo、remote 上的 generic）；VlaPolicy（输入 transform ConcatState、RenameKeys 和系列自己的 transform，然后是后端，再是系列自己的输出 transform、RenameKeys、GripperToOpening，最后按 hiRobot 的 ActionChunk 规则检查 chunk）；InferenceEngine（观测缓存、动态合批，有状态模型一次服务一个会话）；Server（/act、/reset、/observe、/ws、/metadata、/health，可选 api_key）；网络（JSON 或 msgpack，不用 pickle）；以及在调用方一侧的 hivla.client（只依赖 numpy；hivla.robot 用它驱动 hiRobot 的 Robot）。右边，configs/*.yaml（路径或内置名字）变成 ModelSpec、FamilyAdapter 和 build_engine，由它搭起整个栈；旁边是 /metadata、hivla.protocol、hivla inspect 和 AsyncInferenceEngine。左边是每个系列一个环境（hivla launch 从任意环境启动它），以及放在一组服务前面的可选网关 hivla route。最下面，hiAgent 通过网络把观测发给 hiVLA、拿回 action chunk，并在同一进程里和 hiRobot 交换 Action 和 Observation；hiVLA 遵循 hiRobot 的字段名和规则，但不导入它。](assets/architecture.png)
+![hiVLA 架构图，画法像一台服务器：模型在上，调用方在下，请求从下往上走。最上面是模型代码（lerobot、openpi、Isaac-GR00T、starVLA、XPolicyLab、RLinf）和后端加载的 checkpoint。hiVLA 内部从上往下：ModelBackend（原生系列 lerobot、openpi、gr00t、starvla、xpolicylab、rlinf，各在自己的环境里，或跑在 runtime torch、onnx、tensorrt、echo、remote 上的 generic）；VlaPolicy（输入 transform ConcatState、RenameKeys 和系列自己的 transform，然后是后端，再是系列自己的输出 transform、RenameKeys、GripperToOpening，最后按 hiRobot 的 ActionChunk 规则检查 chunk）；InferenceEngine（观测缓存、动态合批，有状态模型一次服务一个会话）；Server（/act、/reset、/observe、/ws、/metadata、/health，可选 api_key）；网络（JSON 或 msgpack，不用 pickle）；最下面并排两个调用方：hivla mcp（MCP 服务，工具有 describe_model、predict_actions 和 reset_session；它只返回一段 chunk、不执行，内部没有机器人；用 --endpoint 连到 Server，或用 --config 自己建一个引擎）和 hivla.client（HTTP 用 VlaClient，WebSocket 用 VlaWsClient，跑在机器人的进程里，hivla.robot.run_episode 在那里驱动 hiRobot 的 Robot：get_observation、/act、send_action）。右边，configs/*.yaml（路径或内置名字）变成 ModelSpec、FamilyAdapter 和 build_engine，由它搭起整个栈；旁边是 /metadata、hivla.protocol、hivla inspect 和 AsyncInferenceEngine。左边是每个系列一个环境（hivla launch 从任意环境启动它），以及放在一组服务前面的可选网关 hivla route。最下面，hiAgent（或任何 MCP 客户端，比如 Claude Code）通过 MCP（stdio 或 streamable HTTP）把观测发给 hivla mcp、拿回 action chunk，再自己通过 hiRobot 的 MCP 服务（get_observation、send_actions）在机器人上执行。hiRobot 通过 hivla.robot 在同一进程里和 hivla.client 交换观测和动作。这些配套项目都是可选的：服务端和 hivla mcp 都不导入它们，hivla.robot 只在运行时导入 hiRobot，其余地方 hiVLA 遵循 hiRobot 的 Observation / ActionChunk 字段名和规则，但不导入它。](assets/architecture.png)
 
 按请求经过的顺序，从下往上看这张图：
 
 1. **`hivla.client`**（HTTP 用 `VlaClient`，WebSocket 用 `VlaWsClient`）把观测编码后发出去，格式是 JSON
-   （数组用 base64）或 msgpack（数组是原始字节）。全程不用 pickle。
+   （数组用 base64）或 msgpack（数组是原始字节）。全程不用 pickle。旁边是 **`hivla mcp`**：用 `--endpoint` 时
+   它用同样的方式发出 agent 给的观测，再把 chunk 作为 MCP 工具结果返回。
 2. **`Server`** 在 `/act` 或 `/ws` 上接收请求。`/metadata` 告诉调用方模型要什么、返回什么（相机、状态布局、
    关节名、action horizon、是否有状态），`/health` 用于探活。`/reset` 开始一个 episode，`/observe` 把一帧
    观测交给有状态的模型、不要 chunk。设置了 `server.api_key` 后，`/act`、`/reset` 和 `/observe` 要求带上
@@ -289,6 +303,9 @@ HTTP / WebSocket 库（`hivla[client]`），不需要模型的任何依赖。
 
 ## 仓库结构
 
+<details>
+<summary><b>显示目录树</b></summary>
+
 ```
 hiVLA/
 ├── src/hivla/
@@ -306,6 +323,7 @@ hiVLA/
 │   │   ├── engine.py        # InferenceEngine / AsyncInferenceEngine：缓存、合批、会话
 │   │   ├── server.py        # FastAPI 应用：/act、/reset、/observe、/metadata、/health、/ws
 │   │   ├── router.py        # `hivla route` 和它的路由策略
+│   │   ├── mcp.py           # `hivla mcp`：通过 MCP 提供模型的工具
 │   │   └── launch.py        # `hivla launch`：用模型自己环境的 Python 启动服务
 │   ├── runtimes/            # 按 checkpoint 格式运行（`generic` 用）
 │   │   ├── base.py          # ModelBackend 接口
@@ -330,6 +348,8 @@ hiVLA/
 ├── CHANGELOG.md             # 每个版本的变化（中文：CHANGELOG.zh-CN.md）
 └── CONTRIBUTING.md          # 每类改动需要什么
 ```
+
+</details>
 
 每个版本改了什么见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
 
@@ -398,6 +418,7 @@ pytest
 ## 联系方式
 
 - [Peng Li](https://artpli.github.io)：pengli.ds [at] gmail.com
+- [Xipeng Qiu](https://xpqiu.github.io)：xpqiu [at] fudan.edu.cn
 
 ## 引用
 

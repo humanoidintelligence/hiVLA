@@ -47,7 +47,7 @@ native_kwargs:
   seed: 0
   action_layout:
     - [ee_targets, eef, 6]
-    - [gripper, gripper, 1]
+    - [gripper, eef, 1]
 
 policy:
   action_dim: 7
@@ -77,7 +77,7 @@ policy:
 An observation that already carries `main_images` (RLinf's own form) is passed
 through as is. The actions come back unnormalized, `(action_horizon,
 action_dim)`, and leave by `action_layout`: for LIBERO `ee_targets["eef"]`
-`(5, 6)` and `gripper["gripper"]` `(5,)` in [-1, 1].
+`(5, 6)` and `gripper["eef"]` `(5,)` in [-1, 1].
 
 Concurrent requests are stacked into one forward pass when
 `runtime.max_batch_size > 1`.
@@ -93,6 +93,6 @@ not recorded here yet.
 
 - The LIBERO gripper is in [-1, 1] (-1 open), the old LIBERO driver's
   convention. A robot that expects hiRobot's opening needs
-  `policy.gripper_range: {gripper: [1, -1]}`.
+  `policy.gripper_range: {eef: [1, -1]}`.
 - With batching on, RLinf ran about twice as slow per episode as openpi on the
   same suite. The cause has not been measured yet.

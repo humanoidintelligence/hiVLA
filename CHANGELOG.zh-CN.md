@@ -4,6 +4,32 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。0.1.0 之前任何版本都可能有不兼容的接口或线协议改动，
 这类改动列在"移除"或"变更"下，并标 **不兼容**。
 
+## [0.0.4] - 2026-12-09
+
+加了 MCP 服务，LLM agent 可以向部署好的模型要动作 chunk。
+
+### 新增
+
+- `hivla mcp`（extra `hivla[mcp]`，Python 3.10+）：把一个模型作为 MCP 服务提供给 LLM agent（Claude Code、Claude Desktop、
+  hiAgent 或任何 MCP 客户端），走 stdio 或 streamable HTTP。三个工具：`describe_model`（模型的 `/metadata`）、
+  `predict_actions`（给一个观测，返回一段动作 chunk，不执行）和 `reset_session`。模型来自已经在运行的 `hivla serve`
+  （`--endpoint`），或者在同一个进程里加载（`--config`）。服务里没有机器人，agent 通过 hiRobot 自己的 MCP 服务执行 chunk。
+  - 观测的字段和 hiRobot `get_observation` 相同，还可以把它的 `frames` 一起传进来，chunk 里的目标就带上同样的坐标系。
+  - 结果用 hiRobot、hiTool 的 MCP 服务共用的格式：`structuredContent` `{ok, code, message, data, frames}`、共用错误码，
+    超过 64 个元素的数组作为 `.npy` 资源，用 `resources/read` 读取。
+  - Python 接口：`hivla.serving.mcp`（`ModelTools`、`build_server`、`serve_mcp`）。见 `docs/api.zh-CN.md` 的"MCP 服务"一节。
+- extra `hivla[robot]`，给 `hivla.robot` 用：`hirobot>=0.0.2` 和 `hivla[client]`。hiRobot 不在 PyPI 上，要先从 GitHub 安装。
+  在 hiRobot 0.0.2 到 0.0.11 上测过。
+- GitHub Actions 上的 CI。
+
+### 变更
+
+- **不兼容**：`openpi_pi05_libero` 和 `rlinf_pi05_libero` 的夹爪改用末端名返回，`gripper["eef"]`（原来是
+  `gripper["gripper"]`），和 `ee_targets["eef"]` 一致，也和 hiRobot 取 `gripper` 键的方式一致。自己写的配置里
+  `gripper_range: {gripper: ...}` 要改成 `{eef: ...}`。
+- README：配套项目（hiRobot、hiWBC、hiTool、hiAgent、hiApp）移到顶部一行；架构图改成 hiAgent 通过 MCP 调用 hiVLA、
+  hiRobot 通过 `hivla.client` 调用；新增"AI agent（MCP）"一节。
+
 ## [0.0.3] - 2026-11-15
 
 有状态模型的 WebSocket 连接断开后，客户端会告诉调用方这个 episode 丢了。
@@ -69,6 +95,7 @@
   LeRobot ACT ALOHA 在 HTTP 和 WebSocket 上的动作形状；XPolicyLab `demo_policy` 在 hiRobot 的 MuJoCo G1 上。
   还没有部署过带真实权重的 XPolicyLab policy。
 
+[0.0.4]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/humanoidintelligence/hiVLA/releases/tag/v0.0.1

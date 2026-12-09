@@ -40,7 +40,7 @@ native_kwargs:
   seed: 0
   action_layout:
     - [ee_targets, eef, 6]
-    - [gripper, gripper, 1]
+    - [gripper, eef, 1]
 
 policy:
   action_dim: 7
@@ -68,7 +68,7 @@ policy:
 | `instruction` | `task_descriptions` | |
 
 已经带 `main_images` 的观测（RLinf 自己的格式）原样传入。动作以反归一化后的 `(action_horizon, action_dim)` 返回，
-按 `action_layout` 拆开：LIBERO 是 `ee_targets["eef"]` `(5, 6)` 和 [-1, 1] 内的 `gripper["gripper"]` `(5,)`。
+按 `action_layout` 拆开：LIBERO 是 `ee_targets["eef"]` `(5, 6)` 和 [-1, 1] 内的 `gripper["eef"]` `(5,)`。
 
 `runtime.max_batch_size > 1` 时，并发请求合成一次前向。
 
@@ -80,5 +80,5 @@ RLinf-Pi05-LIBERO-SFT 经 hiRobot 的 LIBERO driver 跑过 LIBERO spatial suite�
 ## 常见问题
 
 - LIBERO 的夹爪在 [-1, 1]（-1 张开），是旧 LIBERO driver 的约定。要 hiRobot 开合度的机器人需要
-  `policy.gripper_range: {gripper: [1, -1]}`。
+  `policy.gripper_range: {eef: [1, -1]}`。
 - 开合批时，在同一个 suite 上 RLinf 每集的耗时约是 openpi 的两倍。原因还没测清楚。

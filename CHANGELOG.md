@@ -5,6 +5,46 @@ User-facing changes in each hiVLA release, newest first. The format follows
 release may change the API or the wire format incompatibly; such changes are
 listed under "Removed" or "Changed" and marked **breaking**.
 
+## [0.0.4] - 2026-12-09
+
+An MCP server, so an LLM agent can ask a served model for action chunks.
+
+### Added
+
+- `hivla mcp` (extra `hivla[mcp]`, Python 3.10+): serves one model to an LLM
+  agent (Claude Code, Claude Desktop, hiAgent, any MCP client) as an MCP server
+  over stdio or streamable HTTP. It has three tools: `describe_model` (the
+  model's `/metadata`), `predict_actions` (one observation in, one action chunk
+  out, nothing executed) and `reset_session`. The model comes from a running
+  `hivla serve` (`--endpoint`) or is loaded in the same process (`--config`).
+  The server holds no robot; the agent runs the chunk through hiRobot's own MCP
+  server.
+  - The observation takes the same fields as hiRobot's `get_observation`, and
+    its `frames` can be passed along so the chunk's targets carry the same
+    coordinate frame.
+  - Results use the format hiRobot's and hiTool's MCP servers share:
+    `structuredContent` `{ok, code, message, data, frames}`, the shared error
+    codes, and arrays over 64 elements as `.npy` resources read with
+    `resources/read`.
+  - Python API: `hivla.serving.mcp` (`ModelTools`, `build_server`,
+    `serve_mcp`). See the "MCP server" section of `docs/api.md`.
+- Extra `hivla[robot]` for `hivla.robot`: `hirobot>=0.0.2` and `hivla[client]`.
+  hiRobot is not on PyPI, so install it from GitHub first. Tested with hiRobot
+  0.0.2 to 0.0.11.
+- CI on GitHub Actions.
+
+### Changed
+
+- **breaking**: `openpi_pi05_libero` and `rlinf_pi05_libero` now return the
+  gripper under the end-effector name, `gripper["eef"]` (was
+  `gripper["gripper"]`). This matches `ee_targets["eef"]` and the way hiRobot
+  keys `gripper`. A config of your own with `gripper_range: {gripper: ...}` must
+  change it to `{eef: ...}`.
+- README: the companion projects (hiRobot, hiWBC, hiTool, hiAgent, hiApp) moved
+  to a row at the top. The architecture diagram now shows hiAgent calling hiVLA
+  over MCP and hiRobot calling it through `hivla.client`. There is a new
+  "AI agents (MCP)" section.
+
 ## [0.0.3] - 2026-11-15
 
 A dropped WebSocket connection to a stateful model now tells the caller the
@@ -103,6 +143,7 @@ action chunk; everything model-specific runs on the server.
   hiRobot's MuJoCo G1. No XPolicyLab policy with real weights has been served
   yet.
 
+[0.0.4]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/humanoidintelligence/hiVLA/releases/tag/v0.0.1

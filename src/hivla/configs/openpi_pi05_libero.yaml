@@ -10,7 +10,7 @@
 #     -> resize_with_pad to 224x224 -> observation/image, observation/wrist_image
 #   joint_pos (8,) = eef pos 3 | eef axis-angle 3 | gripper qpos 2 -> observation/state
 #   instruction -> prompt
-#   ee_targets.eef (10, 6) delta pos + delta axis-angle, gripper.gripper (10,) in [-1, 1]
+#   ee_targets.eef (10, 6) delta pos + delta axis-angle, gripper.eef (10,) in [-1, 1]
 #   (openpi unnormalizes with assets/physical-intelligence/libero/norm_stats.json).
 
 model:
@@ -30,7 +30,7 @@ native_kwargs:
   image_size: [224, 224]
   action_layout:
     - [ee_targets, eef, 6]
-    - [gripper, gripper, 1]
+    - [gripper, eef, 1]
 
 runtime:
   device: cuda

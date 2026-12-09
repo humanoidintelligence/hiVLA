@@ -21,6 +21,7 @@ served model on a robot.
 - [Wire format](#wire-format)
 - [Clients](#clients-hivlaclient)
 - [Router](#router)
+- [MCP server](#mcp-server)
 - [Serving config](#serving-config)
 - [CLI](#cli)
 - [ModelSpec](#modelspec)
@@ -323,6 +324,102 @@ api_key=None, timeout=30.0)` returns the FastAPI app, and `run_router(...)`
 (same arguments plus `host`, `port`) runs it. `hivla.serving.router.make_policy(name)`
 builds a policy.
 
+## MCP server
+
+`hivla mcp` serves one model as an [MCP](https://modelcontextprotocol.io) server,
+so an LLM agent (Claude Code, Claude Desktop, hiAgent, any MCP client) can ask it
+for action chunks. It only predicts: no tool moves a robot. It needs Python 3.10
+or newer and the `mcp` extra (`pip install 'hivla[mcp]'`).
+
+The model comes from one of two places:
+
+- `--endpoint URL`: a running `hivla serve`. The model stays in its own
+  environment and the MCP server runs in any environment with `hivla[mcp]`.
+- `--config X`: the model is loaded in the MCP server's own process. Use it for
+  `echo_example`, small models and tests.
+
+```bash
+hivla mcp --endpoint http://127.0.0.1:8000                # stdio, for a client to start
+hivla mcp --config echo_example --transport http --port 8100   # streamable HTTP at /mcp
+claude mcp add hivla -- hivla mcp --endpoint http://127.0.0.1:8000
+```
+
+Options: `--api-key` and `--timeout` (for `--endpoint`), `--transport stdio|http`,
+`--host` (default `127.0.0.1`), `--port`, `--path` (default `/mcp`), `--name`
+(default `hivla-<model name>`), `--keep` (how many chunks' arrays stay readable,
+default 8).
+
+The HTTP transport has no authentication. Path arguments (`.npy` files,
+images) are read from the MCP server's disk, so anyone who can reach the port
+can make it read local files into the model. Keep the default local host, or put
+the port on a trusted network.
+
+### Tools
+
+| Tool | What it does | readOnly | idempotent |
+|---|---|---|---|
+| `describe_model` | The model's `/metadata`: action horizon, `n_action_steps`, control mode, cameras, state layout, joint names, gripper, `stateful`, `observe` | true | true |
+| `predict_actions` | `{observation}` -> one action chunk, not executed | true for a stateless model, false for a stateful one | same |
+| `reset_session` | Start an episode. A stateful model needs it before the first `predict_actions` | false | true |
+
+Every tool has `destructiveHint: false`, `openWorldHint: false` and
+`_meta.category: "policy"`.
+
+`observation` takes hiRobot's `Observation` fields, the same shape as
+`data.observation` from hiRobot's `get_observation`:
+
+- `joint_pos`, `joint_vel`, `joint_torque`: a list in the model's joint order, or
+  `{joint name: value}` naming every joint in `joint_names` (needs a model that
+  reports `joint_names`).
+- The other arrays (`base_*`, `ee_poses[name]`): a nested list, the absolute path
+  of a `.npy` file, or `data:application/x-npy;base64,...`. Pickled arrays are
+  refused.
+- `images`: `{camera: string}`, the string an absolute path, raw base64 or a
+  `data:image/...;base64,` URI. Decoded to HxWx3 uint8.
+- `gripper`, `instruction`, `extra`, `base_frame`, `stamps` pass through; the
+  `stamps` of the cameras in `images` become `image_timestamps`.
+
+`predict_actions` also takes an optional `frames` argument, `{field: frame
+name}`, the `frames` of hiRobot's `get_observation` result passed as is (keys
+with or without the `observation.` prefix). hiVLA does not know the robot's
+frames, so it only copies them. `chunk.ee_targets` gets the frame of `ee_poses`,
+and `chunk.base_target` gets the frame of `base_position` (or the observation's
+`base_frame`). Each one goes into the result's `frames` and the resource
+`_meta.frame`. Without them no frame is written. ee_targets are then in the same
+frame as the input ee_poses.
+
+`predict_actions` returns `data` `{mode, horizon, n_action_steps, chunk,
+latency_ms}`. `chunk` has the `ActionChunk` fields the model set. An array of at
+most 64 elements is a JSON list; a larger one is `{uri, dtype, shape}` and a
+`resource_link` block in the result, and the client reads the `.npy` bytes with
+`resources/read` (`application/x-npy`). A long array or list that is not
+numeric (strings in `extra`, say) is a JSON resource instead: `{uri, mimeType:
+"application/json", length}` in `data`, a JSON list when read. URIs look like
+`hivla://<model>/chunk/ee_targets.eef/3`. The last `--keep` chunks stay readable;
+an older URI returns JSON-RPC error `-32002`.
+
+### Results and error codes
+
+Every result, success or failure, has `structuredContent`
+`{ok, code, message, data, frames}`, the shape the hi* MCP servers share
+(hiRobot's MCP server uses it too). The text block starts with `<tool>: ok` or
+`<tool> failed: <CODE>: <message>`, followed by `data` as compact JSON.
+
+| code | When |
+|---|---|
+| `OK` | Success |
+| `INVALID_INPUT` | A wrong argument or observation field, an input the model refuses, or a stateful model that has not been reset (the message says to call `reset_session`) |
+| `BUSY` | A stateful model held by another session (another caller reset it last) |
+| `BACKEND_UNAVAILABLE` | The `--endpoint` server is down or answers 5xx (except 504) |
+| `TIMEOUT` | The request to the `--endpoint` server timed out (or 504) |
+| `INTERNAL` | Anything else, including a wrong `--api-key` (401 / 403: a setting to fix, not worth retrying) |
+
+In Python, `hivla.serving.mcp.ModelTools.from_config(config)` /
+`ModelTools.from_endpoint(url)` hold the tools without the SDK,
+`build_server(tools)` returns an `mcp` low-level `Server` (usable in-process with
+`mcp.Client(server)`), and `serve_mcp(config=... | endpoint=..., transport=...)`
+runs one.
+
 ## Serving config
 
 A YAML file read by `hivla serve` / `hivla inspect` through `load_config`. In
@@ -402,6 +499,7 @@ built-in of the same name.
 | `hivla serve --config PATH [--host H] [--port P]` | Build the engine, load the model, serve HTTP + WebSocket (blocking) |
 | `hivla launch --config PATH [--env ENV] [--host H] [--port P] [--ready-timeout S] [--log FILE]` | Run `hivla serve` with the Python of the config's `launch.env` (a conda env name, prefix or interpreter) and wait for `/health` |
 | `hivla route --config PATH [--host H] [--port P]` | Run the [router](#router) from the config's `router:` section |
+| `hivla mcp (--config PATH \| --endpoint URL) [--transport stdio\|http] ...` | Serve the model's tools to an LLM agent over [MCP](#mcp-server) |
 
 ## ModelSpec
 
