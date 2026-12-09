@@ -28,20 +28,23 @@ jobs:
 
   test:
     name: test (py${{ matrix.python }}, ${{ matrix.extras }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         # dev = core + server/client test deps. No GPU, network or model weights:
         # family packages are faked; torch tests skip unless torch is installed.
-        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        # setup-python has no 3.9 build for ubuntu-latest (26.04), so 3.9 runs on 24.04.
+        python: ["3.10", "3.11", "3.12", "3.13"]
+        os: [ubuntu-latest]
         extras: [dev]
         include:
+          - {python: "3.9", os: ubuntu-24.04, extras: dev}
           # Optional extras that the tests exercise when present, with the newest
           # hiRobot tag (runs the hiRobot contract tests).
-          - {python: "3.12", extras: all}
+          - {python: "3.12", os: ubuntu-latest, extras: all}
           # Oldest dependency versions pyproject.toml allows, oldest hiRobot it allows.
-          - {python: "3.9", extras: minimum}
+          - {python: "3.9", os: ubuntu-24.04, extras: minimum}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
