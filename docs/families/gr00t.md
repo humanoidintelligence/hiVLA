@@ -28,7 +28,7 @@ with `hf auth login`, then download it under `${HIVLA_MODELS}`:
 hf download nvidia/GR00T-N1.6-3B --local-dir $HIVLA_MODELS/Isaac-GR00T-n1.6/checkpoints/GR00T-N1.6-3B
 ```
 
-The README's [worked example](../../README.md#worked-example-gr00t-n16-on-the-fourier-gr-1)
+Getting started's [worked example](../getting_started.md#worked-example-gr00t-n16-on-the-fourier-gr-1)
 goes through these steps from a fresh clone.
 
 ## Configuration
@@ -84,7 +84,7 @@ GR00T N1.6-3B, `gr1`, on one H200, through hiRobot's RoboCasa driver:
 - RoboCasa GR-1 `PnPBottleToCabinetClose`: 5 of 10 episodes succeeded.
 - About 100–130 ms per request when warm; `compile: max-autotune` brings the
   forward pass from 211 to 62 ms in the serving benchmark (see
-  [Performance](../../README.md#performance)).
+  [Performance](../performance.md)).
 
 `scripts/smoke_gr00t_n1d6.py --config gr00t_n1d6_gr1` loads the
 model in-process (or behind a local server with `--http` / `--ws`), sends

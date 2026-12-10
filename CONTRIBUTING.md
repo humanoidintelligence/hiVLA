@@ -28,7 +28,7 @@ should skip without it (`pytest.importorskip`).
 | New checkpoint format for `generic` | A `ModelBackend` in `src/hivla/runtimes/` | Families |
 | Wire format, `/act` / `/metadata` reply, `hivla.client` | Open an issue first. Robot-side callers depend on these | |
 
-The README's [Add a new model](README.md#add-a-new-model) has the details. In short:
+[Add a new model](docs/add_a_model.md) has the details. In short:
 
 - The server does all model-specific work (resizing, normalization,
   tokenization, unnormalization). The client sends a plain observation and

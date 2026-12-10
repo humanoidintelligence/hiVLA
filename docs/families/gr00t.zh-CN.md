@@ -25,7 +25,7 @@ checkpoint 的 VLM backbone 在 Hugging Face 上需要申请权限：在
 hf download nvidia/GR00T-N1.6-3B --local-dir $HIVLA_MODELS/Isaac-GR00T-n1.6/checkpoints/GR00T-N1.6-3B
 ```
 
-README 的[完整示例](../../README.zh-CN.md#完整示例在-fourier-gr-1-上部署-gr00t-n16)从全新 clone 开始走一遍这些步骤。
+入门里的[完整示例](../getting_started.zh-CN.md#完整示例在-fourier-gr-1-上部署-gr00t-n16)从全新 clone 开始走一遍这些步骤。
 
 ## 配置
 
@@ -77,7 +77,7 @@ GR00T N1.6-3B，`gr1`，一块 H200，经 hiRobot 的 RoboCasa driver：
 
 - RoboCasa GR-1 `PnPBottleToCabinetClose`：10 集成功 5 集。
 - 热态每次请求约 100–130 ms；在服务压测里，`compile: max-autotune` 让前向从 211 ms 降到 62 ms（见
-  [性能](../../README.zh-CN.md#性能)）。
+  [性能](../performance.zh-CN.md)）。
 
 `scripts/smoke_gr00t_n1d6.py --config gr00t_n1d6_gr1` 在进程内加载模型（`--http` / `--ws` 时放在
 一个本地服务后面），发送合成观测，检查每段 chunk 的形状。
