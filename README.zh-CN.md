@@ -1,10 +1,10 @@
-# hiVLA: A Unified Serving Layer for Deploying Diverse VLA Models
+# 👋 hiVLA：部署多种 VLA 模型的统一服务层
 
 <div align="center">
 
-**Author:** [The Humanoid Intelligence Team](https://humanoidintelligence.github.io)
+**作者：**[人形智能小组](https://humanoidintelligence.github.io)
 
-[OpenMOSS Group](https://openmoss.ai) / [Shanghai Innovation Institute](https://www.sii.edu.cn/) / [Fudan University](https://www.fudan.edu.cn/en/)
+[OpenMOSS](https://openmoss.ai) / [上海创智学院](https://www.sii.edu.cn/) / [复旦大学](https://www.fudan.edu.cn/)
 
 [English](./README.md) | **简体中文** · **文档：** [模型系列](docs/families/README.zh-CN.md) · [入门](docs/getting_started.zh-CN.md) · [架构](docs/architecture.zh-CN.md) · [性能](docs/performance.zh-CN.md) · [API 参考](docs/api.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md) · [贡献指南](CONTRIBUTING.md)
 

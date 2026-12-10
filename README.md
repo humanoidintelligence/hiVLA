@@ -1,4 +1,4 @@
-# hiVLA: A Unified Serving Layer for Deploying Diverse VLA Models
+# 👋 hiVLA: A Unified Serving Layer for Deploying Diverse VLA Models
 
 <div align="center">
 
