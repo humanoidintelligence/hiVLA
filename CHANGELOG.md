@@ -5,6 +5,40 @@ User-facing changes in each hiVLA release, newest first. The format follows
 release may change the API or the wire format incompatibly; such changes are
 listed under "Removed" or "Changed" and marked **breaking**.
 
+## [0.0.5] - 2026-12-12
+
+A hiBench policy, so hiBench can evaluate a model served by hiVLA from its own
+environment.
+
+### Added
+
+- hiBench policy `hivla` (`hivla.bench:HiVlaPolicy`, registered under the
+  `hibench.policies` entry point): `hibench run <suite> --policy hivla -p
+  model=NAME -p endpoint=http://HOST:PORT`. The benchmark's environment needs
+  hiBench, hiRobot and `hivla[client]`, none of the model's packages. `model`,
+  `checkpoint` and `n_action_steps` identify the run; `endpoint` (`http(s)://`
+  or `ws(s)://`), `timeout` and `wire` only say where the server is and are left
+  out of the run's identity. The server's API key is read from `HIVLA_API_KEY`;
+  `-p api_key` is refused because hiBench writes every option into the result
+  file. See "Evaluate on hiBench" in `docs/getting_started.md`.
+
+### Changed
+
+- `hivla.robot.run_episode`: `max_steps` can be `None` or `0` for no step
+  limit (run until the robot reports `success` or `done`). A chunk whose
+  `extra["done"]` is true ends the episode after its steps run, with
+  `stopped_by="model_done"` and the new `EpisodeResult.model_done=True`.
+- README: shorter; the details moved to `docs/getting_started.md`,
+  `docs/architecture.md`, `docs/performance.md` and `docs/add_a_model.md`. The
+  model table is only in `docs/families/README.md`, which gained a "Verified"
+  column. The family wall is two rows of logos ending in a "See all" tile; the
+  row of benchmark GIFs is gone.
+
+### Fixed
+
+- `run_episode` raises on a chunk with no steps (and no `extra["done"]`)
+  instead of asking for chunks forever.
+
 ## [0.0.4] - 2026-12-09
 
 An MCP server, so an LLM agent can ask a served model for action chunks.
@@ -143,6 +177,7 @@ action chunk; everything model-specific runs on the server.
   hiRobot's MuJoCo G1. No XPolicyLab policy with real weights has been served
   yet.
 
+[0.0.5]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.1...v0.0.2

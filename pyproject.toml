@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hivla"
-version = "0.0.4"
+version = "0.0.5"
 description = "A unified serving layer for deploying diverse VLA models."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -49,6 +49,12 @@ dev = ["pytest>=7.0", "ruff>=0.4", "fastapi>=0.110", "uvicorn>=0.27", "httpx>=0.
 
 [project.scripts]
 hivla = "hivla.cli:main"
+
+# hiBench loads `--policy hivla` from here (hivla/bench.py). It needs hiBench and
+# hiRobot in the benchmark's environment, plus hivla[client]; neither is on PyPI,
+# so they are not declared as dependencies.
+[project.entry-points."hibench.policies"]
+hivla = "hivla.bench:HiVlaPolicy"
 
 [project.urls]
 Homepage = "https://github.com/humanoidintelligence/hiVLA"

@@ -48,7 +48,8 @@ hiVLA/
 │   ├── client.py            # VlaClient / VlaWsClient（不依赖模型）
 │   ├── protocol.py          # 线协议（JSON + base64，或 msgpack）
 │   ├── robot.py             # run_episode：让 hiRobot Robot 对接一个服务
-│   ├── cli.py               # `hivla serve` / `launch` / `inspect` / `route` / `configs`
+│   ├── bench.py             # HiVlaPolicy：给 hiBench 用的 `hivla` 策略
+│   ├── cli.py               # `hivla serve` / `launch` / `inspect` / `route` / `configs` / `mcp`
 │   ├── core/
 │   │   ├── spec.py          # ModelSpec：一个部署的模型
 │   │   ├── config.py        # 按路径或内置名字读配置，展开 ${VAR}

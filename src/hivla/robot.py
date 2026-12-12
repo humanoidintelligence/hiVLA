@@ -101,14 +101,18 @@ class EpisodeResult:
     steps: int = 0
     chunks: int = 0
     observes: int = 0
-    #: ``"max_steps"``, ``"done"`` or ``"success"``.
+    #: ``"max_steps"``, ``"done"``, ``"success"`` or ``"model_done"``.
     stopped_by: str = "max_steps"
     success: Optional[bool] = None
+    #: The model said it finished: a chunk carried a truthy ``extra["done"]``.
+    #: The model's own claim; whether the task succeeded is the robot's
+    #: (``success``) or the benchmark's call.
+    model_done: bool = False
     act_ms: List[float] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
 
 
-def run_episode(robot: Any, client: Any, max_steps: int, *,
+def run_episode(robot: Any, client: Any, max_steps: Optional[int], *,
                 instruction: Optional[str] = None, seed: Optional[int] = None,
                 n_action_steps: Optional[int] = None, connect: bool = True,
                 reset_robot: bool = True, realtime: Optional[bool] = None) -> EpisodeResult:
@@ -117,7 +121,10 @@ def run_episode(robot: Any, client: Any, max_steps: int, *,
     Args:
         robot: A hiRobot ``Robot`` (from ``make_robot``).
         client: ``hivla.client.VlaClient`` or ``VlaWsClient``.
-        max_steps: Control ticks to run at most.
+        max_steps: Control ticks to run at most; ``None`` or ``0`` for no
+            limit: run until the robot reports ``success`` or ``done`` or the
+            model reports it is done (a benchmark's evaluator, which ends the
+            episode on its own budget, or a caller that stops the robot).
         instruction: Sent with every observation (overrides the robot's).
         seed: Passed to ``robot.reset`` (simulators).
         n_action_steps: Steps executed per chunk before asking again;
@@ -126,6 +133,12 @@ def run_episode(robot: Any, client: Any, max_steps: int, *,
         reset_robot: Call ``robot.reset(seed)`` first.
         realtime: Pace at ``embodiment.control_hz``. Default: pace real robots,
             step simulators unpaced. ``False`` on a real robot raises.
+
+    A model that finishes on its own (ETA0's ``finish``, Show-Harness's
+    ``DONE``) sets ``extra["done"]`` on its last chunk. That chunk's steps
+    still run, then the episode stops with ``stopped_by="model_done"`` and
+    ``model_done=True``; no further chunk is requested. The robot's
+    ``success`` / ``done``, checked after every step, take precedence.
     """
     simulated = bool(getattr(robot, "simulated", False))
     if realtime is False and not simulated:
@@ -145,14 +158,21 @@ def run_episode(robot: Any, client: Any, max_steps: int, *,
         every_step = meta.get("observe") == "every_step"
         window = n_action_steps or meta.get("n_action_steps")
         result = EpisodeResult(metadata=meta)
+        limit = max_steps or None  # None and 0: no step limit
         next_tick = time.monotonic()
-        while result.steps < max_steps:
+        while limit is None or result.steps < limit:
+            if getattr(robot, "done", None):  # nothing to do on a finished episode
+                result.stopped_by, result.success = "done", getattr(robot, "success", None)
+                return result
             t = time.perf_counter()
-            chunk = chunk_from_dict(client.act(observation_to_dict(robot.get_observation(),
-                                                                   instruction)))
+            raw = client.act(observation_to_dict(robot.get_observation(), instruction))
             result.act_ms.append((time.perf_counter() - t) * 1e3)
             result.chunks += 1
-            n = min(chunk.horizon, window or chunk.horizon, max_steps - result.steps)
+            model_done = bool((raw.get("extra") or {}).get("done"))
+            chunk = chunk_from_dict(raw)
+            n = min(chunk.horizon, window or chunk.horizon)
+            if limit is not None:
+                n = min(n, limit - result.steps)
             for i in range(n):
                 if i > 0 and every_step:
                     client.observe(observation_to_dict(robot.get_observation(), instruction))
@@ -168,6 +188,12 @@ def run_episode(robot: Any, client: Any, max_steps: int, *,
                 if getattr(robot, "done", None):
                     result.stopped_by, result.success = "done", getattr(robot, "success", None)
                     return result
+            if model_done:
+                result.stopped_by, result.model_done = "model_done", True
+                return result
+            if n == 0:  # inside the loop a step limit leaves room, so the chunk was empty
+                raise RuntimeError("the model sent a chunk with no steps and no extra['done']; "
+                                   "the episode would never advance")
         return result
     except BaseException:
         try:

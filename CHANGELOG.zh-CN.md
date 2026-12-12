@@ -4,6 +4,29 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。0.1.0 之前任何版本都可能有不兼容的接口或线协议改动，
 这类改动列在"移除"或"变更"下，并标 **不兼容**。
 
+## [0.0.5] - 2026-12-12
+
+加了 hiBench 策略，hiBench 可以在自己的环境里评测 hiVLA 部署的模型。
+
+### 新增
+
+- hiBench 策略 `hivla`（`hivla.bench:HiVlaPolicy`，注册在 entry point `hibench.policies` 下）：`hibench run <suite> --policy hivla -p
+  model=NAME -p endpoint=http://HOST:PORT`。评测环境需要 hiBench、hiRobot 和 `hivla[client]`，不需要模型的任何包。`model`、
+  `checkpoint`、`n_action_steps` 决定这次运行是哪一个；`endpoint`（`http(s)://` 或 `ws(s)://`）、`timeout`、`wire` 只说明服务在哪，
+  不算进运行的身份。服务端的 API key 从 `HIVLA_API_KEY` 读；hiBench 会把所有选项写进结果文件，所以不接受 `-p api_key`。
+  见 `docs/getting_started.zh-CN.md` 的"在 hiBench 上评测"一节。
+
+### 变更
+
+- `hivla.robot.run_episode`：`max_steps` 可以是 `None` 或 `0`，表示不限步数（跑到机器人报 `success` 或 `done`）。
+  chunk 的 `extra["done"]` 为真时，执行完这个 chunk 的步就结束，`stopped_by="model_done"`，新字段 `EpisodeResult.model_done=True`。
+- README：精简了，细节移到 `docs/getting_started.md`、`docs/architecture.md`、`docs/performance.md` 和 `docs/add_a_model.md`（各有中文版）。
+  模型表只留在 `docs/families/README.md`，加了"已验证"一列。模型系列照片墙改成两行 logo，最后一格是"查看全部"；benchmark 动图那一行去掉了。
+
+### 修复
+
+- `run_episode` 收到没有步、也没带 `extra["done"]` 的 chunk 时报错，不再无限地要 chunk。
+
 ## [0.0.4] - 2026-12-09
 
 加了 MCP 服务，LLM agent 可以向部署好的模型要动作 chunk。
@@ -95,6 +118,7 @@
   LeRobot ACT ALOHA 在 HTTP 和 WebSocket 上的动作形状；XPolicyLab `demo_policy` 在 hiRobot 的 MuJoCo G1 上。
   还没有部署过带真实权重的 XPolicyLab policy。
 
+[0.0.5]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.1...v0.0.2

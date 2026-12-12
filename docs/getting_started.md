@@ -143,6 +143,51 @@ and run the code above from hiRobot's environment.
 [hiAgent](https://github.com/humanoidintelligence/hiAgent), which calls hiVLA
 through `hivla.client` and plays the returned chunks on hiRobot.
 
+## Evaluate on hiBench
+
+[hiBench](https://github.com/humanoidintelligence/hiBench) runs the benchmark
+in its own environment and talks to the model over the network, so the
+simulator and the model never share packages. hiVLA registers a hiBench policy
+named `hivla` (`hivla.bench:HiVlaPolicy`); the benchmark's environment needs
+hiBench, hiRobot and `hivla[client]`:
+
+```bash
+# model environment
+hivla serve --config <model> --port 8011
+# benchmark environment
+hibench run libero --policy hivla -p model=openpi-pi05-libero -p endpoint=http://127.0.0.1:8011
+```
+
+Each episode is one `run_episode` on hiBench's evaluator, run until the
+evaluator ends it. hiBench alone decides success. A model that says it
+finished (a chunk with `extra["done"]`) ends the episode, and its claim is
+recorded next to hiBench's verdict without being scored.
+
+hiBench pools results whose policy options match, ignoring the options that
+only say where the server is. For `hivla` those are `endpoint`, `timeout` and
+`wire`, so workers on different ports pool into one run and a run can resume
+on a new port. Name the model with `-p model=` (or `-p checkpoint=`): **with
+only `endpoint` given, results from different models pool into one run.** The
+policy warns if `model` is missing, and warns if it differs from the `model`
+name the server reports in `/metadata`.
+
+| `-p` option | Counts toward the run's identity | Meaning |
+| --- | --- | --- |
+| `model` | yes | The model's name, e.g. the config's `model.name` |
+| `checkpoint` | yes | Checkpoint path or hash, instead of or next to `model` |
+| `n_action_steps` | yes | Steps executed per chunk (default: the server's) |
+| `endpoint` | no | `http(s)://HOST:PORT` for HTTP, `ws(s)://HOST:PORT` for the WebSocket |
+| `timeout` | no | Seconds per request (default 10) |
+| `wire` | no | `json` or `msgpack` |
+
+hiBench writes every option into the result file, so the server's
+`server.api_key` is read from the `HIVLA_API_KEY` environment variable, and
+`-p api_key=...` is refused.
+
+One policy talks to one server. A stateful model (XPolicyLab, for example)
+serves one session at a time, so give every parallel `hibench run` process its
+own server and its own `-p endpoint=`. A stateless model can share one server.
+
 ## AI agents (MCP)
 
 `hivla mcp` serves a model to an LLM agent (Claude Code, Claude Desktop, hiAgent)

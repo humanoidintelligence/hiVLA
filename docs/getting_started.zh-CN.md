@@ -118,6 +118,40 @@ print(result.steps, result.chunks, result.stopped_by)   # 100 50 max_steps
 `run_episode` 只是一个最小的循环。完整的 agent 循环在
 [hiAgent](https://github.com/humanoidintelligence/hiAgent) 里，它通过 `hivla.client` 调用 hiVLA，再把返回的 chunk 在 hiRobot 上执行。
 
+## 在 hiBench 上评测
+
+[hiBench](https://github.com/humanoidintelligence/hiBench) 在自己的环境里跑基准，通过网络和模型通信，仿真器和模型不共用任何包。
+hiVLA 注册了一个名为 `hivla` 的 hiBench policy（`hivla.bench:HiVlaPolicy`），基准那边的环境需要 hiBench、hiRobot 和 `hivla[client]`：
+
+```bash
+# 模型环境
+hivla serve --config <模型> --port 8011
+# 基准环境
+hibench run libero --policy hivla -p model=openpi-pi05-libero -p endpoint=http://127.0.0.1:8011
+```
+
+每个回合是在 hiBench 的 evaluator 上跑一次 `run_episode`，直到 evaluator 结束它。成功与否只由 hiBench 判定。
+模型自己说做完了（chunk 带 `extra["done"]`）会结束这个回合，这个说法记在 hiBench 的判定旁边，不计分。
+
+hiBench 把 policy 选项相同的结果合成一次运行，只说明服务在哪的选项不算在内。`hivla` 的这类选项是 `endpoint`、`timeout`
+和 `wire`，所以不同端口上的 worker 会合成一次运行，换了端口也能续跑。用 `-p model=`（或 `-p checkpoint=`）写明模型：
+**只给 `endpoint` 时，不同模型的结果会合成一次运行。** 没给 `model` 时 policy 会警告；`model` 和服务端 `/metadata`
+里报的 `model` 名字不一致时也会警告。
+
+| `-p` 选项 | 算不算运行的身份 | 含义 |
+| --- | --- | --- |
+| `model` | 算 | 模型名，比如配置里的 `model.name` |
+| `checkpoint` | 算 | checkpoint 路径或哈希，可以代替 `model`，也可以一起给 |
+| `n_action_steps` | 算 | 每个 chunk 执行几步（默认用服务端的） |
+| `endpoint` | 不算 | `http(s)://HOST:PORT` 走 HTTP，`ws(s)://HOST:PORT` 走 WebSocket |
+| `timeout` | 不算 | 每个请求的秒数（默认 10） |
+| `wire` | 不算 | `json` 或 `msgpack` |
+
+hiBench 会把所有选项写进结果文件，所以服务端的 `server.api_key` 从环境变量 `HIVLA_API_KEY` 读，`-p api_key=...` 会被拒绝。
+
+一个 policy 只连一个服务。有状态模型（比如 XPolicyLab）一次只服务一个 session，所以每个并行的 `hibench run` 进程要有自己的服务和自己的
+`-p endpoint=`。无状态模型可以共用一个服务。
+
 ## AI agent（MCP）
 
 `hivla mcp` 把模型作为 MCP 服务提供给 LLM agent（Claude Code、Claude Desktop、hiAgent），有三个工具：

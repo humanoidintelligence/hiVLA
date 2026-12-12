@@ -31,6 +31,14 @@ def test_import_does_not_pull_hirobot():
     assert out.stdout.strip() == "False"
 
 
+def test_import_hivla_does_not_load_bench():
+    """hivla.bench imports hibench; only hiBench's entry point loads it."""
+    code = "import sys, hivla, hivla.client, hivla.robot; print('hivla.bench' in sys.modules)"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                         check=True)
+    assert out.stdout.strip() == "False"
+
+
 # --- with hiRobot (skipped without it) ---------------------------------------
 
 
@@ -112,3 +120,45 @@ def test_run_episode_needs_a_server(robot):
     client.reset = lambda: {}
     with pytest.raises(RuntimeError, match="no /metadata"):
         run_episode(robot, client, 4)
+
+
+def test_run_episode_without_step_limit_stops_on_model_done(robot):
+    from hivla.robot import run_episode
+
+    client = _FakeClient(horizon=3)
+    act, calls = client.act, []
+
+    def act_then_done(obs):
+        calls.append(1)
+        chunk = act(obs)
+        if len(calls) == 2:
+            chunk["extra"] = {"done": True}
+        return chunk
+
+    client.act = act_then_done
+    for limit in (None, 0):
+        calls.clear()
+        result = run_episode(robot, client, limit, instruction="go")
+        # The done chunk's own steps still run; no third chunk is asked for.
+        assert (result.steps, result.chunks) == (6, 2)
+        assert result.stopped_by == "model_done" and result.model_done
+
+
+def test_run_episode_model_done_within_step_limit(robot):
+    from hivla.robot import run_episode
+
+    client = _FakeClient(horizon=4)
+    act = client.act
+    client.act = lambda obs: {**act(obs), "extra": {"done": True}}
+    result = run_episode(robot, client, 100, instruction="go")
+    assert (result.steps, result.chunks, result.stopped_by) == (4, 1, "model_done")
+    assert run_episode(robot, _FakeClient(), 8, instruction="go").model_done is False
+
+
+def test_run_episode_refuses_an_empty_chunk(robot):
+    from hivla.robot import run_episode
+
+    client = _FakeClient()
+    client.act = lambda obs: {"mode": "position", "joint_targets": np.zeros((0, 12))}
+    with pytest.raises(RuntimeError, match="no steps"):
+        run_episode(robot, client, None, instruction="go")

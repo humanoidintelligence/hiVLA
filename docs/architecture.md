@@ -61,7 +61,8 @@ hiVLA/
 │   ├── client.py            # VlaClient / VlaWsClient (no model dependencies)
 │   ├── protocol.py          # wire format (JSON + base64, or msgpack)
 │   ├── robot.py             # run_episode: a hiRobot Robot against a server
-│   ├── cli.py               # `hivla serve` / `launch` / `inspect` / `route` / `configs`
+│   ├── bench.py             # HiVlaPolicy: the `hivla` policy for hiBench
+│   ├── cli.py               # `hivla serve` / `launch` / `inspect` / `route` / `configs` / `mcp`
 │   ├── core/
 │   │   ├── spec.py          # ModelSpec: one served model
 │   │   ├── config.py        # config by path or built-in name, ${VAR} expansion
