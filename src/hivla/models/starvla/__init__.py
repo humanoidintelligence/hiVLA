@@ -1,0 +1,1 @@
+"""The ``starvla`` model type."""

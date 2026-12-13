@@ -30,6 +30,7 @@ import uuid
 from typing import Any, Callable, Dict, Optional, Sequence
 
 from hivla import __version__
+from hivla.core.policy import ChunkError
 from hivla.serving.engine import InferenceEngine, SessionError
 from hivla.protocol import (
     MSGPACK_MEDIA_TYPE,
@@ -39,6 +40,10 @@ from hivla.protocol import (
     pack,
     unpack,
 )
+
+#: The error code for a chunk the model produced that breaks the ActionChunk rules
+#: (``/act``'s 500 ``detail.code``, a WS error's ``code``, the MCP tool's ``code``).
+MODEL_OUTPUT_INVALID = "MODEL_OUTPUT_INVALID"
 
 
 def create_app(
@@ -100,6 +105,11 @@ def create_app(
             action = engine.infer(observation, session=session)
         except SessionError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ChunkError as exc:
+            # The model ran but its chunk is bad: a server-side failure, with a code
+            # so `hivla mcp --endpoint` can tell it from a crash.
+            raise HTTPException(status_code=500, detail={"code": MODEL_OUTPUT_INVALID,
+                                                         "message": str(exc)}) from exc
         t2 = time.perf_counter()
         chunk = encode_action_chunk(action, binary)
         t3 = time.perf_counter()
@@ -173,6 +183,8 @@ def create_app(
                 action = engine.infer(observation, session=session)
             except SessionError as exc:
                 return {"type": "error", "detail": str(exc)}
+            except ChunkError as exc:
+                return {"type": "error", "code": MODEL_OUTPUT_INVALID, "detail": str(exc)}
             t1 = time.perf_counter()
             chunk = encode_action_chunk(action, binary)
             t2 = time.perf_counter()

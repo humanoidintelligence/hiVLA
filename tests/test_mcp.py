@@ -21,6 +21,7 @@ from hivla.core.policy import VlaPolicy
 from hivla.runtimes.base import ModelBackend
 from hivla.serving.engine import InferenceEngine
 from hivla.serving.mcp import ERROR_CODES, ModelTools, ToolError, decode_observation
+from conftest import example
 
 HORIZON, DOF = 16, 7  # 112 elements: joint_targets goes through a resource
 JOINTS = [f"j{i}" for i in range(DOF)]
@@ -361,6 +362,7 @@ def test_endpoint_mode_against_a_real_server(served):
 
 def test_endpoint_down_and_http_errors_map_to_codes():
     httpx = pytest.importorskip("httpx")
+    from hivla.core.policy import ChunkError
     from hivla.serving.engine import SessionError
     from hivla.serving.mcp import error_code
 
@@ -374,6 +376,18 @@ def test_endpoint_down_and_http_errors_map_to_codes():
         resp = httpx.Response(code, json={"detail": detail}, request=req)
         return httpx.HTTPStatusError("e", request=req, response=resp)
 
+    def coded(code, name="MODEL_OUTPUT_INVALID"):
+        req = httpx.Request("POST", "http://h/act")
+        resp = httpx.Response(code, json={"detail": {"code": name, "message": "bad chunk"}},
+                              request=req)
+        return httpx.HTTPStatusError("e", request=req, response=resp)
+
+    def routed(code):
+        req = httpx.Request("POST", "http://h/act")
+        inner = json.dumps({"detail": {"code": "MODEL_OUTPUT_INVALID", "message": "bad chunk"}})
+        resp = httpx.Response(code, json={"detail": inner}, request=req)
+        return httpx.HTTPStatusError("e", request=req, response=resp)
+
     cases = {status(400): "INVALID_INPUT", status(422): "INVALID_INPUT",
              status(409, "the model is stateful: call reset before the first request"): "INVALID_INPUT",
              status(409, "another session holds it"): "BUSY",
@@ -383,7 +397,12 @@ def test_endpoint_down_and_http_errors_map_to_codes():
              status(404): "INTERNAL", status(413): "INVALID_INPUT", httpx.ReadTimeout("slow"): "TIMEOUT",
              httpx.ConnectError("refused"): "BACKEND_UNAVAILABLE",
              SessionError("another session holds it"): "BUSY",
-             ValueError("bad shape"): "INVALID_INPUT", RuntimeError("boom"): "INTERNAL"}
+             ValueError("bad shape"): "INVALID_INPUT", RuntimeError("boom"): "INTERNAL",
+             ChunkError("chunk joint_targets has 1 non-finite value(s)"): "MODEL_OUTPUT_INVALID",
+             # hivla serve's coded 500, directly and relayed by hivla route
+             coded(500): "MODEL_OUTPUT_INVALID", routed(500): "MODEL_OUTPUT_INVALID",
+             # a code hiVLA does not know is not trusted
+             coded(500, "SOMETHING_ELSE"): "BACKEND_UNAVAILABLE"}
     for exc, code in cases.items():
         assert error_code(exc)[0] == code, exc
     for auth in (401, 403):
@@ -430,7 +449,7 @@ def test_cli_without_mcp_installed(monkeypatch, capsys, version):
                         lambda name, *a: None if name == "mcp" else real(name, *a))
     monkeypatch.setattr(cli, "sys", types.SimpleNamespace(version_info=version,
                                                           stderr=sys.stderr))
-    assert main(["mcp", "--config", "echo_example"]) == 1
+    assert main(["mcp", "--config", example("echo.yaml")]) == 1
     err = capsys.readouterr().err
     if version >= (3, 10):
         assert "pip install 'hivla[mcp]'" in err
@@ -442,7 +461,7 @@ def test_cli_needs_config_or_endpoint(capsys):
     with pytest.raises(SystemExit):
         main(["mcp"])
     with pytest.raises(SystemExit):
-        main(["mcp", "--config", "echo_example", "--endpoint", "http://x"])
+        main(["mcp", "--config", example("echo.yaml"), "--endpoint", "http://x"])
 
 
 def test_serve_mcp_checks_arguments():

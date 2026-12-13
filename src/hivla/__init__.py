@@ -18,7 +18,7 @@ Names are imported on first use, so ``import hivla.protocol`` or
 from importlib import import_module
 from typing import Any
 
-__version__ = "0.0.5"
+__version__ = "0.0.6"
 
 #: Public name -> module that defines it.
 _EXPORTS = {
@@ -31,9 +31,9 @@ _EXPORTS = {
     "ObservationCache": "hivla.serving.engine",
     "VlaPolicy": "hivla.core.policy",
     "ModelSpec": "hivla.core.spec",
-    "FamilyAdapter": "hivla.families",
-    "get_adapter": "hivla.families",
-    "available_families": "hivla.families",
+    "ModelAdapter": "hivla.models",
+    "get_adapter": "hivla.models",
+    "available_models": "hivla.models",
     "build_engine": "hivla.core.build",
     "build_engine_from_spec": "hivla.core.build",
     "load_config": "hivla.core.config",

@@ -9,7 +9,7 @@ can serve multiple models/robots (which openpi cannot, because its norm stats ar
 implicitly bound to a checkpoint's ``asset_id``).
 
 The flat fields mirror the nested ``model``/``runtime``/``policy``/``server``
-sections of ``configs/example.yaml``; :meth:`from_config` flattens either shape.
+sections of ``examples/generic.yaml``; :meth:`from_config` flattens either shape.
 """
 
 from __future__ import annotations
@@ -21,6 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from hivla.core.transforms import NormStats
 
+#: Raised for the old key ``family``, so an old config fails instead of being
+#: served as ``generic`` (unknown keys are otherwise kept in ``model_extra``).
+_FAMILY_RENAMED = ("config key {key!r} was renamed to {new!r} (the model type, e.g. "
+                   "`type: openpi`); rename it in the config")
+
 
 class ModelSpec(BaseModel):
     """Everything needed to build and serve one VLA model."""
@@ -29,7 +34,8 @@ class ModelSpec(BaseModel):
 
     # --- model ---
     name: str = "vla"
-    family: str = "generic"  # generic | openpi | gr00t | lerobot | starvla
+    # Model type: which adapter builds it (generic | openpi | gr00t | lerobot | ...).
+    type: str = "generic"
     checkpoint: Optional[str] = None
     backend: str = "auto"  # auto | echo | torch | onnx | tensorrt | remote
     action_horizon: int = 16
@@ -54,7 +60,7 @@ class ModelSpec(BaseModel):
     rename_inputs: Dict[str, str] = Field(default_factory=dict)
     rename_outputs: Dict[str, str] = Field(default_factory=dict)
     # hiRobot observation fields concatenated, in this order, into joint_pos
-    # before the family sees it: [[field], [field, name], ...] (ConcatState).
+    # before the model's adapter sees it: [[field], [field, name], ...] (ConcatState).
     state_layout: Any = None
     # {gripper name: [closed, open]}: the model's gripper value at each end,
     # mapped to hiRobot's opening in [0, 1] (GripperToOpening).
@@ -71,7 +77,7 @@ class ModelSpec(BaseModel):
 
     @classmethod
     def from_config(cls, config: Dict[str, Any]) -> "ModelSpec":
-        """Build from a (possibly nested) config dict, e.g. ``configs/example.yaml``.
+        """Build from a (possibly nested) config dict, e.g. ``examples/generic.yaml``.
 
         Accepts either ``{"model": {...}, "runtime": {...}, ...}`` (the YAML shape)
         or an already-flat dict of ModelSpec fields.
@@ -91,7 +97,7 @@ class ModelSpec(BaseModel):
 
         values: Dict[str, Any] = {
             "name": model.get("name", "vla"),
-            "family": model.get("family", "generic"),
+            "type": model.get("type", "generic"),
             "checkpoint": model.get("checkpoint"),
             "backend": model.get("backend", "auto"),
             "action_horizon": model.get("action_horizon", 16),
@@ -117,8 +123,17 @@ class ModelSpec(BaseModel):
             "port": server.get("port", 8000),
             "api_key": server.get("api_key"),
         }
+        if "family" in model:
+            raise ValueError(_FAMILY_RENAMED.format(key="model.family", new="model.type"))
         values.update(flat)
         return cls(**values)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_family(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "family" in data:
+            raise ValueError(_FAMILY_RENAMED.format(key="family", new="type"))
+        return data
 
     @model_validator(mode="after")
     def _check_control_mode(self) -> "ModelSpec":
@@ -173,7 +188,7 @@ class ModelSpec(BaseModel):
         return {
             "protocol_version": PROTOCOL_VERSION,
             "model": self.name,
-            "family": self.family,
+            "model_type": self.type,
             "action_horizon": self.action_horizon,
             "n_action_steps": self.n_action_steps or self.action_horizon,
             "action_dim": self.action_dim,

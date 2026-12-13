@@ -31,14 +31,6 @@ def test_import_does_not_pull_hirobot():
     assert out.stdout.strip() == "False"
 
 
-def test_import_hivla_does_not_load_bench():
-    """hivla.bench imports hibench; only hiBench's entry point loads it."""
-    code = "import sys, hivla, hivla.client, hivla.robot; print('hivla.bench' in sys.modules)"
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
-                         check=True)
-    assert out.stdout.strip() == "False"
-
-
 # --- with hiRobot (skipped without it) ---------------------------------------
 
 

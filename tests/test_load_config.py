@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import pytest
 import yaml
@@ -67,29 +68,30 @@ def test_expands_nested_dicts_and_lists(tmp_path, monkeypatch):
     assert out["port"] == 8000  # non-strings untouched
 
 
-def test_builtin_name_resolves(monkeypatch):
-    from hivla.core.config import builtin_configs, config_root, resolve_config
+def test_a_config_is_a_path(tmp_path, monkeypatch):
+    from hivla.core.config import resolve_config
 
-    assert "gr00t_n1d6_gr1" in builtin_configs()
-    assert resolve_config("echo_example") == config_root() / "echo_example.yaml"
-    assert resolve_config("echo_example.yaml") == config_root() / "echo_example.yaml"
-    assert load_config("echo_example")["model"]["backend"] == "echo"
-
-
-def test_path_wins_over_builtin(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "echo_example.yaml").write_text("model: {backend: torch}\n")
-    assert load_config("echo_example.yaml")["model"]["backend"] == "torch"
-    assert load_config("echo_example")["model"]["backend"] == "echo"
+    (tmp_path / "echo.yaml").write_text("model: {backend: torch}\n")
+    assert resolve_config("echo.yaml") == Path("echo.yaml")
+    assert load_config("echo.yaml")["model"]["backend"] == "torch"
 
 
-def test_unknown_config_lists_builtins():
-    with pytest.raises(FileNotFoundError, match="echo_example"):
-        load_config("no_such_config_xyz")
+def test_a_bare_name_is_not_looked_up():
+    # The old built-in names (hiVLA used to ship configs) are just missing files now.
+    with pytest.raises(FileNotFoundError, match="'echo_example'.*path to a YAML file"):
+        load_config("echo_example")
 
 
-def test_cli_lists_configs(capsys):
+def test_there_is_no_configs_command(capsys):
     from hivla import cli
 
-    assert cli.main(["configs"]) == 0
-    assert "gr00t_n1d6_gr1" in capsys.readouterr().out.split()
+    with pytest.raises(SystemExit):
+        cli.main(["configs"])
+
+
+def test_no_yaml_ships_in_the_package():
+    import hivla
+
+    pkg = Path(hivla.__file__).parent
+    assert not list(pkg.rglob("*.yaml")), "configs belong in examples/, not the package"

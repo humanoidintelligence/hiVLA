@@ -137,7 +137,10 @@ def encode_observation(obs: Dict[str, Any], binary: bool = False) -> Dict[str, A
 #: 2: the chunk carries every hiRobot ``ActionChunk`` field, ``parts`` included.
 #: 3: sessions. ``reset`` / ``observe`` requests; ``/metadata`` has ``stateful``
 #: and ``observe``; a stateful model refuses requests from other sessions.
-PROTOCOL_VERSION = 3
+#: 4: ``/metadata`` reports the model's type as ``model_type`` (was ``family``).
+#: The other fields are unchanged, so a client that reads only them (for example
+#: ``n_action_steps`` and ``observe``) works with a version 3 or 4 server.
+PROTOCOL_VERSION = 4
 
 #: HTTP header carrying the caller's session id on ``/act``, ``/reset`` and
 #: ``/observe``. Over ``/ws`` each connection is one session.

@@ -3,7 +3,7 @@
 [English](./api.md) | 简体中文
 
 本页列出 hiVLA 对外开放的接口：客户端调用的 HTTP / WebSocket 端点、线协议（wire format）、服务配置、CLI，
-以及用来构建引擎、添加模型系列或后端的 Python API。[顶层包](#顶层包)下列出的名字都可以用
+以及用来构建引擎、添加模型类型或后端的 Python API。[顶层包](#顶层包)下列出的名字都可以用
 `from hivla import ...` 导入。
 
 hiVLA 提供的服务是 `observation → action chunk`。预处理（重命名、归一化、补齐）和动作解码都在服务端完成，
@@ -26,7 +26,7 @@ hiVLA 提供的服务是 `observation → action chunk`。预处理（重命名�
 - [InferenceEngine 与 AsyncInferenceEngine](#inferenceengine-与-asyncinferenceengine)
 - [VlaPolicy](#vlapolicy)
 - [变换](#变换)
-- [模型系列](#模型系列)
+- [模型类型](#模型类型)
 - [后端](#后端)
 - [嵌入服务器](#嵌入服务器)
 
@@ -39,7 +39,7 @@ hiVLA 提供的服务是 `observation → action chunk`。预处理（重命名�
 | `build_engine`, `build_engine_from_spec` | 函数 | `hivla.core.build` | 配置 / spec → `InferenceEngine` |
 | `InferenceEngine`, `AsyncInferenceEngine`, `ObservationCache` | 类 | `hivla.serving.engine` | 服务生命周期、缓存、批处理 |
 | `VlaPolicy` | 类 | `hivla.core.policy` | 输入变换 → 后端 → 输出变换 |
-| `FamilyAdapter`, `get_adapter`, `available_families` | 类 / 函数 | `hivla.families` | 按模型系列扩展的入口 |
+| `ModelAdapter`, `get_adapter`, `available_models` | 类 / 函数 | `hivla.models` | 按模型类型扩展的入口 |
 | `ModelBackend`, `EchoBackend`, `build_backend`, `infer_backend` | 类 / 函数 | `hivla.runtimes` | 张量进、张量出的模型运行器 |
 | `__version__` | str | `hivla` | 包版本 |
 
@@ -51,12 +51,12 @@ hiVLA 提供的服务是 `observation → action chunk`。预处理（重命名�
 
 ```bash
 pip install -e '.[server,client]'
-hivla inspect --config echo_example       # resolve the config, load no weights
-hivla serve   --config echo_example       # HTTP + WebSocket on :8000
+hivla inspect --config examples/echo.yaml       # resolve the config, load no weights
+hivla serve   --config examples/echo.yaml       # HTTP + WebSocket on :8000
 ```
 
-`src/hivla/configs/echo_example.yaml` 用 echo 后端，不需要 checkpoint，返回形状为 `(action_horizon, action_dim)` 的
-全零 chunk。任何没有 `model.checkpoint`（或设了 `model.backend: echo`）的配置都一样。`src/hivla/configs/example.yaml`
+`examples/echo.yaml` 用 echo 后端，不需要 checkpoint，返回形状为 `(action_horizon, action_dim)` 的
+全零 chunk。任何没有 `model.checkpoint`（或设了 `model.backend: echo`）的配置都一样。`examples/generic.yaml`
 列出了所有选项；它写了 checkpoint，所以 `auto` 会选 `torch`。
 
 在 Python 里用 [`hivla.client`](#客户端hivlaclient)：
@@ -86,7 +86,7 @@ client = VlaWsClient("http://localhost:8000")
 **元数据。** 由 spec 生成：
 
 ```json
-{"protocol_version": 3, "model": "example-vla", "family": "generic",
+{"protocol_version": 4, "model": "example-vla", "model_type": "generic",
  "action_horizon": 16, "n_action_steps": 16, "action_dim": 7,
  "control_mode": "position", "cameras": ["head", "left_wrist", "right_wrist"],
  "state_layout": null, "joint_names": null, "gripper": "raw",
@@ -125,8 +125,8 @@ client = VlaWsClient("http://localhost:8000")
 
 1. 连接建立后，服务端先发一个 JSON 文本帧 `{"type": "metadata", "metadata": {...}}`。
 2. 客户端发送 `{"type": "act", "observation": {...}}`，可以加上 `"timings": true`。
-3. 服务端回复 `{"type": "action", "chunk": {...}}`；消息有问题或会话不对时回复 `{"type": "error", "detail": "..."}`。
-   连接保持打开。
+3. 服务端回复 `{"type": "action", "chunk": {...}}`；消息有问题或会话不对时回复 `{"type": "error", "detail": "..."}`；
+   模型的 chunk 没通过下面的检查时，再多带 `"code": "MODEL_OUTPUT_INVALID"`。连接保持打开。
 4. `{"type": "reset"}` 开始一个 episode，回复 `{"type": "reset"}`；`{"type": "observe", "observation": {...}}` 回复
    `{"type": "observed"}`。
 
@@ -137,7 +137,7 @@ client = VlaWsClient("http://localhost:8000")
 
 `hivla.protocol`。字段沿用 hiRobot 的 `Observation` 和 `ActionChunk`（单位、四元数顺序 `[x, y, z, w]`、
 夹爪开度、控制模式），所以回复可以逐字段转换成 `hirobot.ActionChunk`。hiVLA 不导入 hiRobot；装了 hiRobot 时，
-`tests/test_hirobot_contract.py` 会检查两边一致。`/metadata` 会报告 `protocol_version`（目前是 3）。
+`tests/test_hirobot_contract.py` 会检查两边一致。`/metadata` 会报告 `protocol_version`（目前是 4）。
 
 **数组**编码成：
 
@@ -164,8 +164,8 @@ client = VlaWsClient("http://localhost:8000")
 | `instruction` | 字符串 |
 | `extra` | `{key: array, scalar or nested dict}` |
 
-模型读取哪些字段取决于它的模型系列、`rename_inputs` 和 `state_layout`。`state_layout`（配置的 `policy` 部分）
-在模型系列看到观测之前，把结构化字段拼接进 `joint_pos`，例如 `[[ee_poses, eef], [gripper, eef]]`；
+模型读取哪些字段取决于它的模型类型、`rename_inputs` 和 `state_layout`。`state_layout`（配置的 `policy` 部分）
+在模型类型看到观测之前，把结构化字段拼接进 `joint_pos`，例如 `[[ee_poses, eef], [gripper, eef]]`；
 缺少字段会报错。
 
 **Action chunk**（回复）。键是 hiRobot `ActionChunk` 的字段，只发送有值的那些：
@@ -185,7 +185,12 @@ client = VlaWsClient("http://localhost:8000")
 | `server_timings_ms` | 只在请求了 timings 时出现 |
 
 服务端在发送 chunk 之前会检查它：`mode` 是已知的；每步数组的第一维（horizon）一致（设了 `action_horizon`
-时要等于它）；符合 `joint_names` 的规则；每一层都符合 `parts` 的规则。不通过的 chunk 在服务端抛出异常。
+时要等于它）；符合 `joint_names` 的规则；每一层都符合 `parts` 的规则；所有浮点数组（含 `kp`、`kd`）里没有 NaN 或 inf。不通过的 chunk 在服务端抛出
+`hivla.core.policy.ChunkError`（是 `ValueError` 的子类）。`/act` 返回 500，响应体是
+`{"detail": {"code": "MODEL_OUTPUT_INVALID", "message": "..."}}`，message 写出字段，NaN / inf 还写出第一个坏值的下标；
+`/ws` 回复带同样 `code` 的 `error`。`predict_actions` 用 `--config` 和 `--endpoint`（包括经过 `hivla route`）都返回
+`MODEL_OUTPUT_INVALID`。这里不查关节限位，限位由
+机器人那边 hiRobot 的 `SafetyGate` 检查。
 配置里写了 `gripper_range: {name: [closed, open]}` 时，夹爪命令会从模型的取值范围映射到 [0, 1] 的开度，
 `/metadata` 报告 `gripper: opening`（否则是 `raw`）。
 
@@ -244,17 +249,35 @@ permessage-deflate，也不限制消息大小。超时或连接断开后它会�
 
 ## 路由器
 
-`hivla route --config router.yaml` 启动一个网关，把 `POST /act` 负载均衡到多个 `hivla serve` 后端
-（例如每块 GPU 一个）。它自己不加载模型。客户端连路由器的方式和连单个服务完全一样。需要
+`hivla route --config router.yaml` 启动一个网关，放在多个服务同一个模型的 `hivla serve` 后端前面
+（例如每块 GPU 一个）。它自己不加载模型。它提供和单个服务相同的接口，所以客户端（包括
+hiBench 的 policy `examples/benchmark/hibench_policy.py`，`-p endpoint=...`）连路由器的方式和连单个服务完全一样。需要
 `pip install 'hivla[server,client]'`。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/health` | `{"status": "ok", "backends": [...], "policy": "..."}` |
-| `POST` | `/act` | 转发给一个后端。请求体和 `?timings=` 原样转发 |
+| `GET` | `/health` | `{"status": "ok", "backends": [...], "policy": "...", "stateful": false}` |
+| `GET` | `/metadata` | 这组后端的 metadata（每个后端都一样） |
+| `POST` | `/act` | 无状态模型：按 `policy` 选一个后端。有状态模型：发给 session 对应的后端。请求体和 `?timings=` 原样转发 |
+| `POST` | `/reset`、`/observe` | 发给 session 对应的后端 |
+| `WS` | `/ws` | 每个连接固定到当前 `/ws` 连接最少的后端，双向转发帧 |
 
-`/ws`、`/metadata`、`/reset` 和 `/observe` 不经过路由，所以有状态模型不要放在路由后面；需要这些端点时直接连后端。连不上的后端返回 `502`；后端返回的错误状态码
-（例如 `400`）原样透传。
+**启动。** 路由器向每个后端取 `/metadata`。所有后端都要在 `startup_timeout`（默认 60 秒；还在加载模型的后端每半秒再问一次）
+内应答，并且内容完全相同，否则不启动。一个路由器后面放不同的模型或配置会报错。
+
+**Session。** 对有状态模型，路由器维护一张表，记录每个 session（`X-Hivla-Session` 请求头）在哪个后端，所以一个回合的
+`reset`、`observe`、`act` 都会到达保存这个回合状态的后端，不管 `policy` 是什么。新 session 的 `reset` 分到一个还没有
+session 占用的后端；所有后端都被占用时，接管占用者最久没有活动（最近一次 `reset`、`observe` 或 `act`）的那个后端，
+和单个服务上新的 `reset` 接管模型一样。被挤掉的 session 的记录会删除，它之后的请求发到它的哈希后端
+（`crc32(session) % len(backends)`），那个后端不持有它，返回 `409`。已知 session 的 `reset` 保持原来的后端。
+所以只要后端数量不少于并行回合数，同时进行的两个回合就不会共用一个后端。每个 `hivla.client` 都带自己的 session；
+没有这个请求头的请求算作一个 session，放在第一个后端，和单个服务一样。
+
+这张表在内存里，路由器重启后就没了。之后在 session 下一次 `reset` 之前，它的 `observe` 和 `act` 发到哈希后端；
+如果回合不在那个后端上，就返回 `409`。无状态模型没有这张表：`reset` 和 `observe` 发到哈希后端。
+
+不做故障转移。连不上的后端返回 `502`（`/ws` 连接以 `1011` 关闭），因为回合的状态随后端一起没了；后端返回的错误状态码
+（例如 `400`、`409`）原样透传。`api_key` 在 `/act`、`/reset`、`/observe` 和 `/ws` 上检查，并转发给后端。
 
 ```yaml
 router:
@@ -265,8 +288,11 @@ router:
   host: 0.0.0.0
   port: 8000
   timeout: 30.0             # seconds per forwarded request
-  # api_key: secret         # required on the router's /act and forwarded upstream
+  startup_timeout: 60.0     # seconds to wait for every backend's /metadata
+  # api_key: secret         # required on /act, /reset, /observe, /ws; forwarded upstream
 ```
+
+`policy` 只用于无状态模型的 `/act`：
 
 | 策略 | 行为 |
 |---|---|
@@ -274,9 +300,10 @@ router:
 | `least_outstanding` | 选正在处理的请求最少的后端 |
 | `consistent_hash` | 对观测内容做哈希，相同的观测会到达同一个后端并命中它的缓存。需要解码请求体；格式错误的请求体返回 `400` |
 
-Python：`hivla.serving.router.create_router_app(backends, policy="round_robin", api_key=None, timeout=30.0)`
+Python：`hivla.serving.router.create_router_app(backends, policy="round_robin", api_key=None, timeout=30.0, startup_timeout=60.0)`
 返回 FastAPI app，`run_router(...)`（参数相同，外加 `host`、`port`）运行它。`hivla.serving.router.make_policy(name)`
-构建一个路由策略。
+构建一个路由策略。`SessionTable(n)` 是有状态模型的 session 表（reset 时 `assign(session)`，其他请求 `lookup(session)`），
+`session_backend(session, n)` 是它的哈希兜底。
 
 ## MCP 服务
 
@@ -287,11 +314,11 @@ hiAgent 或任何 MCP 客户端）可以向它要动作 chunk。它只做预测�
 模型从两处之一来：
 
 - `--endpoint URL`：一个已经在运行的 `hivla serve`。模型留在自己的环境里，MCP 服务在任何装了 `hivla[mcp]` 的环境里运行。
-- `--config X`：模型加载在 MCP 服务自己的进程里。用于 `echo_example`、小模型和测试。
+- `--config X`：模型加载在 MCP 服务自己的进程里。用于 `examples/echo.yaml`、小模型和测试。
 
 ```bash
 hivla mcp --endpoint http://127.0.0.1:8000                # stdio，由客户端启动
-hivla mcp --config echo_example --transport http --port 8100   # streamable HTTP，路径 /mcp
+hivla mcp --config examples/echo.yaml --transport http --port 8100   # streamable HTTP，路径 /mcp
 claude mcp add hivla -- hivla mcp --endpoint http://127.0.0.1:8000
 ```
 
@@ -343,6 +370,7 @@ HTTP 传输没有认证。路径参数（`.npy` 文件、图像）从 MCP 服务
 | `BUSY` | 有状态模型被另一个 session 占着（最后一次 reset 的是别的调用方） |
 | `BACKEND_UNAVAILABLE` | `--endpoint` 服务没开，或回 5xx（504 除外） |
 | `TIMEOUT` | 请求 `--endpoint` 服务超时（或回 504） |
+| `MODEL_OUTPUT_INVALID` | 模型跑完了，但输出的 action chunk 没通过检查（NaN / inf、形状或 horizon 不对），message 写出字段。是模型或配置的问题，不是观测的问题。这是 hiVLA 自己的码，不在 hi* 各 MCP 服务共用的那组里 |
 | `INTERNAL` | 其他情况，包括 `--api-key` 不对（401 / 403：要改配置，重试没用） |
 
 在 Python 里，`hivla.serving.mcp.ModelTools.from_config(config)` / `ModelTools.from_endpoint(url)` 持有这些工具，不依赖 SDK；
@@ -353,14 +381,14 @@ HTTP 传输没有认证。路径参数（`.npy` 文件、图像）从 MCP 服务
 
 `hivla serve` / `hivla inspect` 通过 `load_config` 读取的 YAML 文件。字符串值里，`~` 展开为主目录，
 `$VAR` / `${VAR}` 展开为环境变量，`${VAR:-default}` 展开为该变量或默认值。引用了未设置且没有默认值的变量会抛出
-`KeyError`。示例在 `src/hivla/configs/` 里。
+`KeyError`。示例在仓库的 `examples/` 里。
 
 ```yaml
 model:
   name: example-vla
-  family: generic           # generic | lerobot | openpi | gr00t | starvla | rlinf
+  type: generic           # generic | lerobot | openpi | gr00t | starvla | rlinf
   checkpoint: ${CKPT_DIR}/example.pt
-  backend: auto             # generic family only: auto | echo | torch | onnx | tensorrt | remote
+  backend: auto             # 只对 generic 有效：auto | echo | torch | onnx | tensorrt | remote
   action_horizon: 16
   n_action_steps: 8         # steps a client executes per chunk; default action_horizon
 
@@ -377,14 +405,17 @@ policy:
   action_dim: 7
   control_mode: position    # `mode` attached to chunks that do not set one
   cameras: [head, left_wrist]
-  norm_stats: path/to/norm_stats.json   # or an inline dict; generic family only
+  norm_stats: path/to/norm_stats.json   # 或直接写一个 dict；只对 generic 有效
   rename_inputs: {joint_pos: state}     # observation key -> model key
   rename_outputs: {action: joint_targets}
   state_layout: [[joint_pos], [gripper, eef]]   # observation fields -> joint_pos, in order
   gripper_range: {eef: [1, -1]}       # model's value when [closed, open] -> opening [0, 1]
   joint_names: [joint_1, joint_2]     # training joint order, reported in /metadata
 
-native_kwargs: {}           # top level: family-specific loader arguments
+native_kwargs: {}           # top level: 类型专有 loader arguments
+
+setup:                      # read by `hivla setup` only: env notes, weights, smoke inputs
+  weights: [{name: m, path: /models/m, source: "hf://org/m", license: apache-2.0}]
 
 server:
   transport: http           # informational; /act and /ws are always mounted
@@ -395,7 +426,7 @@ server:
 ```
 
 每个字段对应 `ModelSpec` 中同名的字段。`model` / `runtime` / `policy` / `server` 之外的顶层键
-（例如 `native_kwargs`）作为额外字段保留在 spec 上，由模型系列读取自己需要的部分。
+（例如 `native_kwargs`）作为额外字段保留在 spec 上，由模型类型读取自己需要的部分。
 
 `hivla serve` 目前绑定 `--host` / `--port`，默认是 `0.0.0.0` 和 `8000`，所以配置里的 `server.host` /
 `server.port` 对它不起作用。要改地址就传这两个参数。`hivla route` 在没给参数时会使用 `router.host` / `router.port`。
@@ -410,14 +441,14 @@ server:
 
 ## CLI
 
-安装后的命令名是 `hivla`。`--config` 接受文件路径，或 `src/hivla/configs/` 里内置配置的名字（`gr00t_n1d6_gr1`）；
-同名时已有的文件优先。
+安装后的命令名是 `hivla`。`--config` 接受 YAML 文件的路径。包里不带配置，仓库的 `examples/` 里每个模型类型有一份（如 `examples/gr00t/n1d6_gr1.yaml`）。
 
 | 命令 | 说明 |
 |---|---|
 | `hivla --version` | 打印版本 |
-| `hivla configs` | 列出内置配置 |
-| `hivla inspect --config PATH` | 打印解析后的元数据、`auto` 解析成的后端（非 generic 模型系列显示 `family:<name>`）以及可用的模型系列。不加载权重 |
+| `hivla inspect --config PATH` | 打印解析后的元数据、`auto` 解析成的后端（非 generic 模型类型显示 `model:<name>`）、可用的模型类型，以及 `problems`：`native_kwargs` 里不认识的键、缺了的必填键和类型不对的值。不加载权重；有问题时退出码为 1 |
+| `hivla setup CONFIG [--check \| --dry-run] [--yes] [--json] [--smoke] [--download-weights] [--robot HIROBOT_CONFIG] [--env ENV]` | 检查配置在这里要什么（Python、extra、模型类型的包、GPU / CUDA / torch、环境变量、权重），缺的 extra 先问再用 pip 装上（`--yes` 不问；没有终端只检查）。`--json` 是共用的 setup 报告（schema 1）。退出码：0 就绪，1 缺必需项，2 参数错或配置读不了。见[入门](getting_started.zh-CN.md#用-hivla-setup-检查环境) |
+| `hivla setup CONFIG --install-env [--prefix DIR] [--ref REF] [--check \| --dry-run] [--yes] [--json] [--smoke] [--download-weights]` | 在 `--prefix`（默认 `$HIVLA_HOME/envs/<类型>`）下给配置的模型类型新建 uv 环境：在固定提交上克隆模型的上游仓库（`--ref` 覆盖；StarVLA、RLinf 没有固定提交，必须给），装好上游代码和 hiVLA，再在那里跑 `hivla setup CONFIG`，报告放进 `delegated`。确认、报告、退出码同上；不用不是它建的非空 prefix，也不装进当前环境。见[入门](getting_started.zh-CN.md#用---install-env-建一个模型的环境) |
 | `hivla serve --config PATH [--host H] [--port P]` | 构建引擎、加载模型，提供 HTTP + WebSocket 服务（阻塞） |
 | `hivla launch --config PATH [--env ENV] [--host H] [--port P] [--ready-timeout S] [--log FILE]` | 用配置里 `launch.env`（conda 环境名、前缀或解释器路径）的 Python 运行 `hivla serve`，等到 `/health` 应答 |
 | `hivla route --config PATH [--host H] [--port P]` | 按配置的 `router:` 部分运行[路由器](#路由器) |
@@ -430,7 +461,7 @@ server:
 | 分组 | 字段 | 默认值 |
 |---|---|---|
 | model | `name` | `"vla"` |
-| | `family` | `"generic"` |
+| | `model_type` | `"generic"` |
 | | `checkpoint` | `None` |
 | | `backend` | `"auto"` |
 | | `action_horizon` | `16` |
@@ -467,15 +498,15 @@ server:
 from hivla import load_config, build_engine
 from hivla.serving.server import serve
 
-engine = build_engine(load_config("example"))
+engine = build_engine(load_config("examples/echo.yaml"))
 serve(engine, host="0.0.0.0", port=8000)
 ```
 
 | 函数 | 说明 |
 |---|---|
-| `load_config(path) -> dict` | 读取 YAML（路径或内置配置名），展开 `~` / 环境变量 |
+| `load_config(path) -> dict` | 按路径读取 YAML，展开 `~` / 环境变量 |
 | `build_engine(config) -> InferenceEngine` | 先 `ModelSpec.from_config(config)`，再 `build_engine_from_spec` |
-| `build_engine_from_spec(spec) -> InferenceEngine` | 查找模型系列适配器，构建它的后端和变换，包进一个 `VlaPolicy`；设了 `spec.cache` 时加上 `ObservationCache` |
+| `build_engine_from_spec(spec) -> InferenceEngine` | 查找模型类型适配器，构建它的后端和变换，包进一个 `VlaPolicy`；设了 `spec.cache` 时加上 `ObservationCache` |
 
 返回的引擎还没启动。`serve()` 会启动它；在进程内直接使用引擎时，自己调用 `engine.start()`。
 
@@ -551,17 +582,17 @@ action_horizon=None, default_mode="position", metadata=None)`
 `NormStats(mean, std, q01, q99, min, max, mode)` 存放一个键的统计量。`NormStats.from_dict(d)` 从 JSON 构建它。
 `resolve_mode()` 返回 `mode`，没设时按出现的字段推断（默认 `zscore`）。统计量比数据宽时，按数据最后一维的宽度截取。
 
-只有 `generic` 模型系列会应用 `norm_stats`。每个模型系列都会在后端之前应用 `rename_inputs`，在后端之后应用
-`rename_outputs`。`build_engine` 在每个模型系列外面加两个变换：输入端最前面的 `ConcatState`（`state_layout`），
+只有 `generic` 模型类型会应用 `norm_stats`。每个模型类型都会在后端之前应用 `rename_inputs`，在后端之后应用
+`rename_outputs`。`build_engine` 在每个模型类型外面加两个变换：输入端最前面的 `ConcatState`（`state_layout`），
 输出端最后面的 `GripperToOpening`（`gripper_range`）。
 
-## 模型系列
+## 模型类型
 
-`hivla.families`。模型系列适配器决定一个系列的模型怎么加载（后端）以及输入输出怎么包装（变换）。添加一个模型系列
-就是注册一个适配器，不需要继承 `VlaPolicy`。每个系列的环境、配置项和字段映射见它的
-[指南](families/README.zh-CN.md)。
+`hivla.models`。模型类型适配器决定一个模型类型的模型怎么加载（后端）以及输入输出怎么包装（变换）。添加一个模型类型
+就是注册一个适配器，不需要继承 `VlaPolicy`。每个模型类型的环境、配置项和字段映射见它的
+[指南](models/README.zh-CN.md)。
 
-| 模型系列 | 加载方式 | 说明 |
+| 模型类型 | 加载方式 | 说明 |
 |---|---|---|
 | `generic` | `build_backend(spec.backend, ...)` | 归一化由 hiVLA 负责：`rename_inputs` → `Normalize` → 后端 → `Unnormalize` → `rename_outputs` |
 | `lerobot` | LeRobot v0.6.2 checkpoint 及其预处理 / 后处理器 | 观测的键是 lerobot 的特征名（`observation.state`、`observation.images.<cam>`） |
@@ -570,35 +601,47 @@ action_horizon=None, default_mode="position", metadata=None)`
 | `starvla` | StarVLA `baseframework` checkpoint | 状态编码、图像缩放和反归一化在服务端完成 |
 | `rlinf` | RLinf 用 PyTorch 重写的 openpi | 需要 `native_kwargs.config` |
 
-非 generic 的模型系列忽略 `model.backend` 和 `norm_stats`，加载选项从顶层的 `native_kwargs` 读取。
-`src/hivla/configs/` 里每个模型系列的示例配置列出了它需要的键。
+非 generic 的模型类型忽略 `model.backend` 和 `norm_stats`，加载选项从顶层的 `native_kwargs` 读取。每个类型接受哪些键，由 `models/<类型>/configuration_<类型>.py` 里的一个 frozen dataclass 规定（`OpenpiConfig`、`Gr00tConfig` 等，都继承 `hivla.models.base.ModelConfig`）；不认识的键、缺了的必填键、类型不对的值都会报错。
+`examples/<type>/` 里的示例配置列出了每个类型需要的键。
 
 ```python
-from hivla.families import FamilyAdapter, register_family
+from hivla.models import ModelAdapter, register_model
 
-class MyFamily(FamilyAdapter):
-    name = "my_family"
+class MyAdapter(ModelAdapter):
+    name = "my_model"
     def build_backend(self, spec):
         return MyBackend(spec.checkpoint)
     def build_transforms(self, spec):
         return [], []           # (input_transforms, output_transforms)
 
-register_family(MyFamily())
+register_model(MyAdapter())
 ```
+
+单独的包也可以加模型类型，不需要写调用 `register_model` 的代码。一种是在它的 `pyproject.toml` 里声明 entry
+point，配置里写 `type: my_model`：
+
+```toml
+[project.entry-points."hivla.models"]
+my_model = "my_pkg.hivla_model:MyAdapter"
+```
+
+另一种是把 import 路径直接写成类型：`type: my_pkg.hivla_model:MyAdapter`。值是 `ModelAdapter` 的子类或实例，
+第一次用到这个类型时才 import 它的模块。hiVLA 从不执行 checkpoint 目录里的代码。
 
 | 函数 / 类 | 说明 |
 |---|---|
-| `FamilyAdapter` | 抽象类：`name`、`build_backend(spec)`、`build_transforms(spec) -> (inputs, outputs)` |
-| `register_family(adapter)` | 以 `adapter.name` 注册一个适配器实例。同名的已有适配器会被替换 |
-| `get_adapter(family)` | 找不到时抛出 `ValueError`，并列出可用的模型系列 |
-| `available_families()` | 按注册顺序列出名字 |
-| `rename_transforms(spec)` | 只含 spec 的 `rename_inputs` / `rename_outputs` 的 `(inputs, outputs)`，给自己做归一化的模型系列用 |
-| `GenericFamily` | `generic` 的适配器 |
-| `NativeFamily(name, module, factory, call_method="infer", default_kwargs=None)` | 给这样一种包用的适配器：它的工厂函数 `module.factory(checkpoint=..., **native_kwargs)` 返回一个 policy。推理时，policy 本身可调用就直接调用它，否则调用它的 `call_method`。返回值不是 dict 时当作 `joint_targets` |
+| `ModelAdapter` | 抽象类：`name`、`build_backend(spec)`、`build_transforms(spec) -> (inputs, outputs)` |
+| `register_model(adapter)` | 以 `adapter.name` 注册一个适配器实例。同名的已有适配器会被替换 |
+| `get_adapter(model_type)` | 按顺序找适配器：先找注册过的，再找内置表 `MODELS`（`hivla.models.auto`）、`hivla.models` entry point，最后把类型当作 `package.module:Class` 路径。找不到时抛出 `ValueError`，并列出可用的模型类型 |
+| `available_models()` | 先列内置类型，再列注册过的，再列 entry point。不 import 其中任何一个 |
+| `ModelConfig` | `native_kwargs` dataclass 的基类；适配器的 `config_class` 指向它自己的那个 |
+| `rename_transforms(spec)` | 只含 spec 的 `rename_inputs` / `rename_outputs` 的 `(inputs, outputs)`，给自己做归一化的模型类型用 |
+| `GenericAdapter` | `generic` 的适配器 |
+| `NativeAdapter(name, module, factory, call_method="infer", default_kwargs=None)` | 给这样一种包用的适配器：它的工厂函数 `module.factory(checkpoint=..., **native_kwargs)` 返回一个 policy。推理时，policy 本身可调用就直接调用它，否则调用它的 `call_method`。返回值不是 dict 时当作 `joint_targets` |
 
 ## 后端
 
-`hivla.runtimes` 按 checkpoint 格式运行；各系列自己的后端在 `hivla.families.<name>` 里。后端把一个已经预处理好的输入 dict 映射成一个原始输出 dict。重的依赖在 `load()` 里才导入，
+`hivla.runtimes` 按 checkpoint 格式运行；各模型类型自己的后端在 `hivla.models.<type>.modeling_<type>` 里。后端把一个已经预处理好的输入 dict 映射成一个原始输出 dict。重的依赖在 `load()` 里才导入，
 缺少时抛出 `ImportError`，并指明要装哪个 extra。
 
 ### `ModelBackend`
@@ -611,7 +654,7 @@ register_family(MyFamily())
 | `warmup()` | `load()` 之后跑一次假输入的前向。默认什么也不做 |
 | `unload()` | 释放资源。默认什么也不做 |
 
-### 内置后端（generic 模型系列）
+### 内置后端（generic 模型类型）
 
 | `model.backend` | 类 | Extra | 从 spec 取的参数 |
 |---|---|---|---|
@@ -625,7 +668,7 @@ register_family(MyFamily())
 `.engine` / `.plan` 返回 `tensorrt`，`.onnx` 返回 `onnx`，没有 checkpoint 返回 `echo`，其他情况返回 `torch`。
 checkpoint 是目录时，按目录里文件的扩展名决定。
 
-`GenericFamily` 只把 `checkpoint`、`action_dim`、`action_horizon`、`device` 和 `precision` 传给 `build_backend`。
+`GenericAdapter` 只把 `checkpoint`、`action_dim`、`action_horizon`、`device` 和 `precision` 传给 `build_backend`。
 所以 `backend: remote` 没法从 YAML 配置（它需要一个 `endpoint`），`TorchBackend` 的 `module_factory` 也没法从
 YAML 设置。这些后端请在 Python 里构建，再自己包进一个 `VlaPolicy`。
 

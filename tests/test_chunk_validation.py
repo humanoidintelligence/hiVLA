@@ -100,3 +100,79 @@ def test_spec_control_mode_must_be_a_hirobot_mode():
         ModelSpec.from_config({"policy": {"control_mode": "joint_position"}})
     with pytest.raises(ValueError, match="control_mode"):
         ModelSpec.from_config({"policy": {"control_mode": "motion_clip"}})
+
+
+@pytest.mark.parametrize("chunk, name", [
+    ({"joint_targets": np.full((T, 3), np.nan)}, "joint_targets"),
+    ({"mode": "base_velocity", "base_velocity": np.array([[0, 0, np.inf]] * T)}, "base_velocity"),
+    ({"mode": "cartesian", "ee_targets": {"tcp": np.zeros((T, 7))},
+      "gripper": {"tcp": np.array([0, 0, -np.inf, 0, 0])}}, r"gripper\['tcp'\]"),
+    ({"joint_targets": np.zeros((T, 3)), "kp": np.array([1.0, np.nan, 1.0])}, "kp"),
+    ({"parts": {"arm": {"mode": "position", "joint_targets": np.zeros((T, 2))},
+                "hand": {"mode": "position", "joint_targets": np.array([[0, np.nan]] * T)}}},
+     r"parts\['hand'\] joint_targets"),
+])
+def test_non_finite_output_refused(chunk, name):
+    with pytest.raises(ValueError, match=name + ".*non-finite"):
+        _infer(chunk)
+
+
+def test_non_finite_error_names_the_first_bad_index():
+    jt = np.zeros((T, 3))
+    jt[2, 1] = np.nan
+    with pytest.raises(ValueError, match=r"1 non-finite value\(s\).*index \(2, 1\)"):
+        _infer({"joint_targets": jt})
+
+
+def test_integer_arrays_skip_the_finite_check():
+    _infer({"joint_targets": np.zeros((T, 3), dtype=np.int32)})
+
+
+def test_chunk_errors_are_chunk_errors_and_still_value_errors():
+    from hivla.core.policy import ChunkError
+
+    with pytest.raises(ChunkError) as err:
+        _infer({"joint_targets": np.full((T, 3), np.nan)})
+    assert isinstance(err.value, ValueError)
+
+
+class _Bad(_Fixed):
+    def __init__(self):
+        super().__init__({"joint_targets": np.full((T, 3), np.nan)})
+
+
+def _bad_app():
+    from hivla.serving.engine import InferenceEngine
+    from hivla.serving.server import create_app
+
+    pytest.importorskip("fastapi")
+    engine = InferenceEngine(VlaPolicy(_Bad(), action_horizon=T), warmup=False)
+    engine.start()
+    return create_app(engine)
+
+
+def test_act_answers_500_with_model_output_invalid():
+    from starlette.testclient import TestClient
+
+    from hivla.protocol import encode_array
+
+    with TestClient(_bad_app()) as client:
+        resp = client.post("/act", json={"joint_pos": encode_array(np.zeros(3, np.float32))})
+    assert resp.status_code == 500
+    detail = resp.json()["detail"]
+    assert detail["code"] == "MODEL_OUTPUT_INVALID"
+    assert "joint_targets" in detail["message"] and "non-finite" in detail["message"]
+
+
+def test_ws_error_carries_the_code():
+    from starlette.testclient import TestClient
+
+    from hivla.protocol import encode_array
+
+    with TestClient(_bad_app()) as client, client.websocket_connect("/ws") as ws:
+        ws.receive_json()  # metadata handshake
+        ws.send_json({"type": "act",
+                      "observation": {"joint_pos": encode_array(np.zeros(3, np.float32))}})
+        reply = ws.receive_json()
+    assert reply["type"] == "error" and reply["code"] == "MODEL_OUTPUT_INVALID"
+    assert "non-finite" in reply["detail"]

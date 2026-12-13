@@ -4,6 +4,61 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。0.1.0 之前任何版本都可能有不兼容的接口或线协议改动，
 这类改动列在"移除"或"变更"下，并标 **不兼容**。
 
+## [0.0.6] - 2026-12-13
+
+"模型系列"（family）改叫"模型类型"（model type），目录照 transformers 排；部署配置移出包，放到 `examples/`。
+旧配置、旧 import 和旧命令行参数都不能再用，下面列出要怎么改。新功能：`hivla setup` 检查并安装一份配置要的东西，
+`hivla route` 支持有状态模型。
+
+### 新增
+
+- `hivla setup CONFIG`：检查一份配置在当前环境里要什么（Python、hiVLA 的 extra、模型类型的包、GPU / CUDA / torch、
+  配置读的环境变量、权重），缺的 extra 先问再用 pip 装上，其余的打印怎么获取。选项有 `--check`、`--dry-run`、
+  `--yes`、`--json`（各 hi* 仓库共用的 setup 报告，schema 1）、`--smoke`（加载模型、跑一次推理）、
+  `--download-weights`（只下 Hugging Face 上的权重）、`--env`（给另一个环境装）和 `--robot`（再跑 `hirobot setup`，
+  要求 hiRobot 0.0.16 及以后）。退出码：0 就绪，1 有缺的，2 参数错或配置读不了。配置可以带一节 `setup:`，只有这个命令读。
+- `hivla setup CONFIG --install-env [--prefix DIR] [--ref REF]`：给配置的模型类型新建一个 uv 环境，在固定提交上克隆
+  模型的上游代码（openpi、gr00t、lerobot、xpolicylab 有固定提交；starvla、rlinf 要给 `--ref`），在里面装上 hiVLA，
+  再在那里检查这份配置。默认前缀是 `$HIVLA_HOME/envs/<type>`。
+- `hivla route` 支持有状态模型：转发 `/metadata`（启动时各后端的必须一致，最多等新配置项 `router.startup_timeout`）、
+  `/reset`、`/observe` 和 `/ws`。有状态模型的会话固定在它 `/reset` 时分到的后端上，后端数不少于并行回合数时，
+  两个回合不会共用一个后端。每条 `/ws` 连接固定在一个后端上。
+- 外部模型类型：包里声明 `hivla.models` entry point（`my_model = "my_pkg.hivla_model:MyAdapter"`），或在配置里按路径写适配器（`type: my_pkg.hivla_model:MyAdapter`）。内置类型列在 `hivla.models.auto.MODELS`，用到时才 import。
+- 服务端拒绝浮点数组里有 NaN 或 inf 的 action chunk，报错写出字段和第一个坏值的下标。
+- 新错误码 `MODEL_OUTPUT_INVALID`，用于没通过服务端检查的 chunk：`predict_actions` 返回它（`--config` 和 `--endpoint`
+  都是），`/act` 返回 500 和 `{"detail": {"code", "message"}}`，`/ws` 的 `error` 带 `code`。以前 MCP 把这种 chunk
+  报成 `INVALID_INPUT`，像是观测错了。Python 里是 `hivla.core.policy.ChunkError`，`ValueError` 的子类。
+- `examples/benchmark/hibench_libero.sh` 用 π₀.₅-LIBERO 起 `hivla serve`，再对它跑 hiBench 的 LIBERO。
+
+### 变更
+
+- **不兼容** 配置键 `model.family` 改为 `model.type`（取值不变：`generic`、`openpi` 等）。还写着 `family`
+  的配置加载时报错，并告诉你新键名。
+- **不兼容** `--config` 只接受路径。包里不再带 YAML；原来的内置配置在仓库的 `examples/` 里，每个 checkpoint
+  一份，按类型分目录（`examples/openpi/pi05_libero.yaml`、`examples/gr00t/n1d6_gr1.yaml` 等），另有 `echo.yaml`、
+  `generic.yaml`、`router.yaml`。只写名字（如 `--config openpi_pi05_libero`）会报错并指向 `examples/`。
+  源码包（sdist）带 `examples/`，wheel 不带。
+- **不兼容** hiBench policy 从模块改成仓库里的一个文件：`examples/benchmark/hibench_policy.py`（`HiVlaPolicy`）。
+  用 `hibench run ... --policy <hiVLA 检出>/examples/benchmark/hibench_policy.py:HiVlaPolicy` 加载，需要支持按路径
+  加载 policy 的 hiBench。运行身份里的 policy 名还是 `hivla`，所以以前的运行照样能合并、续跑。
+- **不兼容** Python 包 `hivla.families` 改为 `hivla.models`，每个类型一个目录（`hivla.models.openpi.modeling_openpi`）。
+  改名：`FamilyAdapter` → `ModelAdapter`、`NativeFamily` → `NativeAdapter`、`<X>Family` → `<X>Adapter`、
+  `available_families` → `available_models`、`register_family` → `register_model`、`ModelSpec.family` → `ModelSpec.type`。
+- **不兼容** 线协议升到 4：`/metadata` 和 MCP 工具 `describe_model` 报 `model_type`，不再报 `family`。
+  `n_action_steps`、`observe` 以及 `/act` 的请求和回复不变；`hivla.client` 接受任何协议版本的服务。
+- **不兼容** 模型类型的 `native_kwargs` 按它的配置类检查（`models/<类型>/configuration_<类型>.py`，
+  如 `OpenpiConfig`）。以前不认识的键会被静默忽略，现在直接报错，并给出最接近的已知键；缺必填键、
+  值的类型不对也报错。`hivla inspect` 不加载权重就把这些列在 `problems` 里，有问题时退出码为 1。
+- `hivla route` 除了 `/act`，也在 `/reset`、`/observe` 和 `/ws` 上检查 `api_key`。
+- 文档：各模型的指南从 `docs/families/` 移到 `docs/models/`（站点上是 `/models/`），README 照片墙的图片从
+  `assets/families/` 移到 `assets/models/`。指向 `docs/families/...` 的旧链接会断。
+
+### 移除
+
+- **不兼容** `hivla.bench` 模块和它的 `hibench.policies` entry point：`hibench run ... --policy hivla` 找不到这个
+  policy 了。改用上面的文件路径。
+- **不兼容** `hivla configs`（不再有内置配置可列）。
+
 ## [0.0.5] - 2026-12-12
 
 加了 hiBench 策略，hiBench 可以在自己的环境里评测 hiVLA 部署的模型。
@@ -118,6 +173,7 @@
   LeRobot ACT ALOHA 在 HTTP 和 WebSocket 上的动作形状；XPolicyLab `demo_policy` 在 hiRobot 的 MuJoCo G1 上。
   还没有部署过带真实权重的 XPolicyLab policy。
 
+[0.0.6]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.2...v0.0.3

@@ -61,6 +61,9 @@ ERROR_CODES = {
                            "refused, HTTP 5xx other than 504)",
     "BUSY": "another session holds the stateful model",
     "TIMEOUT": "the model server did not answer in time (or HTTP 504)",
+    # hiVLA's own, not one of the codes the hi* MCP servers share.
+    "MODEL_OUTPUT_INVALID": "the model ran but its action chunk breaks the ActionChunk "
+                            "rules (NaN / inf, a wrong shape or horizon)",
     "INTERNAL": "an unexpected error",
 }
 
@@ -201,11 +204,11 @@ def tool_specs(stateful: Optional[bool]) -> List[ToolSpec]:
     pure = stateful is False
     return [
         ToolSpec("describe_model",
-                 "[policy] What the served model is and wants: its /metadata (model, family, "
+                 "[policy] What the served model is and wants: its /metadata (model, model_type, "
                  "action_horizon, n_action_steps, action_dim, control_mode, cameras, "
                  "state_layout, joint_names, gripper, stateful, observe). Call this first.",
                  _NO_ARGS,
-                 _out(model=_STR, family=_STR, action_horizon=_INT, n_action_steps=_INT,
+                 _out(model=_STR, model_type=_STR, action_horizon=_INT, n_action_steps=_INT,
                       action_dim=_INT, control_mode=_STR, stateful=_BOOL, observe=_STR),
                  read_only=True, idempotent=True),
         ToolSpec("predict_actions",
@@ -283,7 +286,7 @@ class ModelTools:
 
     @classmethod
     def from_config(cls, config: Any, keep: int = 8) -> "ModelTools":
-        """Load the model of ``config`` (a path, a built-in name or a dict) in this process."""
+        """Load the model of ``config`` (a path or a dict) in this process."""
         from hivla import build_engine, load_config
 
         engine = build_engine(load_config(config) if isinstance(config, str) else config)
@@ -723,11 +726,14 @@ def _b64(text: str, where: str, hint: str = "") -> bytes:
 
 def error_code(exc: BaseException) -> Tuple[str, str]:
     """The error code and message for an exception the model (or its server) raised."""
+    from hivla.core.policy import ChunkError
     from hivla.serving.engine import SessionError
 
     text = f"{type(exc).__name__}: {exc}"
     if isinstance(exc, SessionError):
         return _session_code(str(exc))
+    if isinstance(exc, ChunkError):
+        return "MODEL_OUTPUT_INVALID", f"the model's action chunk is invalid: {exc}"
     httpx = _httpx()
     if httpx is not None:
         if isinstance(exc, httpx.TimeoutException):
@@ -753,9 +759,15 @@ def _http_code(resp: Any) -> Tuple[str, str]:
     status = resp.status_code
     try:
         body = resp.json()
-        detail = str(body.get("detail", body)) if isinstance(body, dict) else str(body)
     except Exception:  # noqa: BLE001 - not JSON
-        detail = resp.text[:500]
+        body = None
+    coded = _coded_detail(body)
+    if coded is not None:
+        return coded[0], f"HTTP {status} from the model server: {coded[1]}"
+    if isinstance(body, dict):
+        detail = str(body.get("detail", body))
+    else:
+        detail = str(body) if body is not None else resp.text[:500]
     text = f"HTTP {status} from the model server: {detail}"
     if status == 409:
         code, msg = _session_code(detail)
@@ -771,6 +783,31 @@ def _http_code(resp: Any) -> Tuple[str, str]:
     if 500 <= status < 600:
         return "BACKEND_UNAVAILABLE", text
     return "INTERNAL", text
+
+
+def _coded_detail(body: Any) -> Optional[Tuple[str, str]]:
+    """``(code, message)`` when an error body carries one of :data:`ERROR_CODES`.
+
+    ``hivla serve`` answers ``{"detail": {"code", "message"}}``; ``hivla route``
+    relays a backend's error body as text in its own ``detail``, so that text is
+    parsed once more.
+    """
+    for _ in range(2):
+        if not isinstance(body, dict):
+            return None
+        detail = body.get("detail")
+        if isinstance(detail, dict):
+            code = detail.get("code")
+            if isinstance(code, str) and code in ERROR_CODES:
+                return code, str(detail.get("message", ""))
+            return None
+        if not isinstance(detail, str):
+            return None
+        try:
+            body = json.loads(detail)
+        except ValueError:
+            return None
+    return None
 
 
 def _httpx() -> Any:
@@ -951,7 +988,7 @@ def serve_mcp(*, config: Any = None, endpoint: Optional[str] = None,
     """Serve one model as an MCP server until the client disconnects (stdio) or the process stops.
 
     Args:
-        config: Load this model in this process (a config path, built-in name or dict).
+        config: Load this model in this process (a config path or dict).
         endpoint: Or use the model of a running ``hivla serve`` at this URL.
         api_key, timeout: For ``endpoint``.
         transport: ``"stdio"`` or ``"http"`` (streamable HTTP at ``http://host:port/path``).

@@ -9,7 +9,7 @@ import sys
 from hivla import __version__
 
 
-_CONFIG_HELP = "Serving config: a file path or a built-in name (see `hivla configs`)."
+_CONFIG_HELP = "Serving config: path to a YAML file (see examples/ in the repository)."
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -47,13 +47,60 @@ def build_parser() -> argparse.ArgumentParser:
     inspect.add_argument("--config", required=True, help=_CONFIG_HELP)
 
     route = sub.add_parser(
-        "route", help="Load-balance /act across a pool of hivla serve backends."
+        "route",
+        help="Load-balance a pool of hivla serve backends behind one endpoint.",
+        description="Put one endpoint in front of several `hivla serve` backends that serve the "
+                    "same model. Stateless /act follows router.policy. On a stateful model "
+                    "each X-Hivla-Session gets its own backend at /reset (the least recently "
+                    "active one is taken over when all are in use) and keeps it for /observe "
+                    "and /act, so with at least as many backends as parallel episodes no two "
+                    "share one. Each /ws connection is pinned to one backend. At startup every backend's /metadata must answer "
+                    "(within router.startup_timeout) and match.",
     )
-    route.add_argument("--config", required=True, help="Router config: a path or a built-in name.")
+    route.add_argument("--config", required=True, help="Router config: path to a YAML file.")
     route.add_argument("--host", default=None, help="Host to bind.")
     route.add_argument("--port", type=int, default=None, help="Port to bind.")
 
-    sub.add_parser("configs", help="List the built-in configs (names usable as --config).")
+    setup = sub.add_parser(
+        "setup",
+        help="Check what a config needs to serve here, and install what pip can.",
+        description="Check, for one config, the Python version, hiVLA's extras, the model type's "
+                    "packages, GPU / CUDA / torch, the environment variables the config reads "
+                    "and its weights. Missing pip packages are installed with this "
+                    "interpreter's pip; the rest is printed with how to get it. Never runs "
+                    "sudo. Asks before installing unless --yes. Exits 0 ready, 1 something "
+                    "missing, 2 bad arguments or a config that does not load.",
+    )
+    setup.add_argument("config", help=_CONFIG_HELP)
+    mode = setup.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="Check only; install nothing.")
+    mode.add_argument("--dry-run", action="store_true",
+                      help="Print what would be installed or downloaded, and do nothing.")
+    setup.add_argument("--yes", "-y", action="store_true",
+                       help="Install without asking (by default setup shows the commands "
+                            "and asks; with no terminal it only checks).")
+    setup.add_argument("--json", action="store_true", help="Print the report as JSON only.")
+    setup.add_argument("--smoke", action="store_true",
+                       help="Then load the model and run one inference on a synthetic "
+                            "observation (a pokebot config makes one paid request).")
+    setup.add_argument("--download-weights", action="store_true",
+                       help="Download missing weights that come from Hugging Face.")
+    setup.add_argument("--robot", default=None, metavar="HIROBOT_CONFIG",
+                       help="Also run `hirobot setup HIROBOT_CONFIG` for the robot side.")
+    setup.add_argument("--env", default=None,
+                       help="Conda env name, env prefix or python path to set up instead of "
+                            "this one (installs hivla there first if needed).")
+    setup.add_argument("--install-env", action="store_true",
+                       help="Build a new environment for the config's model type: clone its pinned "
+                            "checkout, create a uv env with its Python under --prefix, install "
+                            "the model type and hiVLA, then check the config there. Asks first "
+                            "unless --yes.")
+    setup.add_argument("--prefix", default=None, metavar="DIR",
+                       help="Where --install-env puts the checkout and env (default "
+                            "$HIVLA_HOME/envs/<type>, HIVLA_HOME=~/.cache/hivla).")
+    setup.add_argument("--ref", default=None,
+                       help="With --install-env: the commit or tag to check out instead of "
+                            "the model type's pin (needed for model types without one).")
 
     mcp = sub.add_parser(
         "mcp", help="Serve a model's tools to an LLM agent over MCP (needs hivla[mcp]).")
@@ -114,24 +161,29 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "inspect":
         from hivla import load_config
         from hivla.runtimes import infer_backend
-        from hivla.families import available_families
+        from hivla.models import available_models, get_adapter
         from hivla.core.spec import ModelSpec
 
         spec = ModelSpec.from_config(load_config(args.config))
-        if spec.family == "generic":
+        # Wrong and missing native_kwargs keys, found without loading the model.
+        problems = get_adapter(spec.type).check_config(spec)
+        if spec.type == "generic":
             backend = infer_backend(spec.checkpoint) if spec.backend == "auto" else spec.backend
         else:
-            backend = f"family:{spec.family}"  # the family adapter builds its own backend
+            backend = f"model:{spec.type}"  # the model adapter builds its own backend
         report = {
             "metadata": spec.metadata(),
             "backend": spec.backend,
             "backend_resolved": backend,
-            "family": spec.family,
+            "model_type": spec.type,
             "transport": spec.transport,
-            "available_families": available_families(),
+            "available_models": available_models(),
+            "problems": problems,
         }
         print(json.dumps(report, indent=2))
-        return 0
+        for problem in problems:
+            print(f"error: {problem}", file=sys.stderr)
+        return 1 if problems else 0
 
     if args.command == "route":
         from hivla import load_config
@@ -152,22 +204,84 @@ def main(argv: list[str] | None = None) -> int:
             policy=spec.get("policy", "round_robin"),
             api_key=spec.get("api_key") or None,
             timeout=float(spec.get("timeout", 30.0)),
+            startup_timeout=float(spec.get("startup_timeout", 60.0)),
         )
         return 0
 
     if args.command == "mcp":
         return _mcp(args)
 
-    if args.command == "configs":
-        from hivla.core.config import builtin_configs, config_root
-
-        print(f"# {config_root()}")
-        for name in builtin_configs():
-            print(name)
-        return 0
+    if args.command == "setup":
+        return _setup(args, argv if argv is not None else sys.argv[1:])
 
     parser.print_help()
     return 0
+
+
+def _setup(args: argparse.Namespace, argv: list) -> int:
+    """`hivla setup`: 0 ready, 1 something missing or failed, 2 the config does not load."""
+    from hivla.core import setup
+
+    if args.install_env:
+        return _install_env(args)
+    if args.prefix or args.ref:
+        print("hivla setup: --prefix and --ref go with --install-env", file=sys.stderr)
+        return 2
+    opts = setup.Options(check=args.check, dry_run=args.dry_run, yes=args.yes, smoke=args.smoke,
+                         download_weights=args.download_weights, robot=args.robot)
+    if args.env:
+        return setup.in_env(args.env, _without_env(argv[argv.index("setup") + 1:]), opts)
+    try:
+        report = setup.run_setup(args.config, opts)
+    except (FileNotFoundError, ValueError) as exc:
+        if args.json:
+            print(json.dumps(setup.error_report(args.config, opts.mode, str(exc))))
+        else:
+            print(f"hivla setup: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2) if args.json else setup.format_report(report))
+    return 0 if report["ready"] else 1
+
+
+def _install_env(args: argparse.Namespace) -> int:
+    """`hivla setup --install-env`: 0 ready, 1 missing or failed, 2 bad arguments."""
+    from hivla.core import env_install
+
+    if args.env or args.robot:
+        print("hivla setup: --install-env builds its own env; it does not take --env or "
+              "--robot", file=sys.stderr)
+        return 2
+    from hivla.core import setup
+
+    opts = env_install.InstallOptions(check=args.check, dry_run=args.dry_run, yes=args.yes,
+                                         smoke=args.smoke,
+                                         download_weights=args.download_weights,
+                                         prefix=args.prefix, ref=args.ref)
+    # Progress goes to stderr, so stdout stays the report (text or --json).
+    out = lambda s: print(s, file=sys.stderr)  # noqa: E731
+    try:
+        report = env_install.install_env(args.config, opts, out=out)
+    except (FileNotFoundError, ValueError) as exc:
+        if args.json:
+            print(json.dumps(setup.error_report(args.config, opts.mode, str(exc))))
+        else:
+            print(f"hivla setup: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2) if args.json else env_install.format_install(report))
+    return 0 if report["ready"] else 1
+
+
+def _without_env(argv: list) -> list:
+    """``argv`` without ``--env X`` / ``--env=X``."""
+    out, skip = [], False
+    for arg in argv:
+        if skip:
+            skip = False
+        elif arg == "--env":
+            skip = True
+        elif not arg.startswith("--env="):
+            out.append(arg)
+    return out
 
 
 def _mcp(args: argparse.Namespace) -> int:

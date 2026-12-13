@@ -1,0 +1,5 @@
+# The sdist also carries examples/: serving configs to copy, one per model type, and
+# examples/benchmark/ (the hiBench policy that tests/test_bench.py loads by path, and
+# hibench_libero.sh). The wheel stays src/hivla only: it ships no configs.
+graft examples
+global-exclude *.py[cod] __pycache__

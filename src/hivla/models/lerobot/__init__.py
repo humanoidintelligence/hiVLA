@@ -1,0 +1,1 @@
+"""The ``lerobot`` model type."""

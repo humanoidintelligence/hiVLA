@@ -86,9 +86,9 @@ class _Libero(ModelBackend):
 
 
 def test_build_engine_wires_both_edges(monkeypatch):
-    import hivla.families as families
+    import hivla.models as models
 
-    monkeypatch.setattr(families.GenericFamily, "build_backend", lambda self, spec: _Libero())
+    monkeypatch.setattr(models.GenericAdapter, "build_backend", lambda self, spec: _Libero())
     engine = build_engine({
         "model": {"action_horizon": T},
         "policy": {"control_mode": "cartesian_delta",

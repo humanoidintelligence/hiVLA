@@ -1,6 +1,6 @@
 """Start a model's serving worker in the model's own environment and wait until it is up.
 
-hiVLA is installed into each model family's own env, so a
+hiVLA is installed into each model type's own env, so a
 model has to be served by that env's interpreter. A config names it::
 
     launch:
@@ -147,8 +147,8 @@ def launch(config: Union[str, os.PathLike], *, env: Optional[str] = None,
     """
     from hivla.core.config import load_config, resolve_config
 
-    # The worker gets a file path: a built-in name resolves here, in this
-    # install, so both processes read the same file.
+    # The worker gets an absolute path, so it reads the same file whatever its
+    # working directory.
     config = os.path.abspath(resolve_config(config))
     cfg = load_config(config)
     launch_cfg: Dict[str, Any] = cfg.get("launch") or {}

@@ -75,3 +75,13 @@ memory/
 .claude/*
 !.claude/rules/
 !.claude/agents/
+
+# Docs site (Jekyll, docs/): local gems and build output
+docs/_site/
+docs/vendor/
+docs/.bundle/
+docs/.jekyll-cache/
+docs/.jekyll-metadata
+
+# MuJoCo writes this into the working directory on errors.
+MUJOCO_LOG.TXT

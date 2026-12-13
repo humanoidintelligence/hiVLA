@@ -1,6 +1,6 @@
 """Closed-loop smoke test: serve a real LeRobot ACT checkpoint through hiVLA.
 
-Builds the engine from the built-in ``lerobot_act_aloha`` config (family ``lerobot``),
+Builds the engine from ``examples/lerobot/act_aloha.yaml`` (model type ``lerobot``),
 feeds a synthetic ALOHA observation (one 480x640 camera + 14-D state) and checks
 the returned chunk is ``(action_horizon, 14)``. Runs on a GPU machine in the
 ``lerobot`` env; the checkpoint must already be in the processor format.
@@ -17,10 +17,13 @@ import argparse
 import json
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 
 from hivla import build_engine, load_config
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
 def _serve_in_thread(engine, port: int):
@@ -72,7 +75,7 @@ def ws_act(ws, wire: str):
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config", default="lerobot_act_aloha")
+    parser.add_argument("--config", default=str(EXAMPLES / "lerobot" / "act_aloha.yaml"))
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--iters", type=int, default=10)
     parser.add_argument("--http", action="store_true", help="go through POST /act on localhost")

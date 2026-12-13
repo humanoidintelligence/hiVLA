@@ -1,8 +1,8 @@
 """Closed-loop smoke test for a VLA policy served through hiVLA.
 
-Builds the engine from ``--config`` (default the built-in ``gr00t_n1d6_gr1``,
-family ``gr00t``; ``starvla_qwengr00t_gr1`` and
-``openpi_pi05_libero`` work the same way), feeds a synthetic
+Builds the engine from ``--config`` (default ``examples/gr00t/n1d6_gr1.yaml``,
+model type ``gr00t``; ``examples/starvla/qwengr00t_gr1.yaml`` and
+``examples/openpi/pi05_libero.yaml`` work the same way), feeds a synthetic
 observation (one 256x256 image per ``policy.cameras`` entry, a ``--state-dim``
 state, an instruction) and checks every action array in the chunk
 (``joint_targets`` or ``ee_targets`` + ``gripper``) has the declared horizon,
@@ -25,12 +25,12 @@ import time
 import numpy as np
 
 from hivla import build_engine, load_config
-from smoke_lerobot_act import _serve_in_thread, ws_act, ws_connect
+from smoke_lerobot_act import EXAMPLES, _serve_in_thread, ws_act, ws_connect
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config", default="gr00t_n1d6_gr1")
+    parser.add_argument("--config", default=str(EXAMPLES / "gr00t" / "n1d6_gr1.yaml"))
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--iters", type=int, default=10)
     parser.add_argument("--http", action="store_true", help="go through POST /act on localhost")

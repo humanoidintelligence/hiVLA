@@ -55,10 +55,10 @@ def test_launch_refuses_a_taken_port(tmp_path):
 
 def test_launch_reports_a_worker_that_dies(tmp_path):
     path = tmp_path / "bad.yaml"
-    path.write_text(f"model: {{family: no_such_family}}\nserver: {{port: {_free_port()}}}\n")
+    path.write_text(f"model: {{type: no_such_type}}\nserver: {{port: {_free_port()}}}\n")
     with pytest.raises(LaunchError, match="exited with code") as err:
         launch(path, ready_timeout=60, log=tmp_path / "bad.log")
-    assert "no_such_family" in str(err.value)  # log tail is included
+    assert "no_such_type" in str(err.value)  # log tail is included
 
 
 def test_resolve_python_forms(tmp_path):

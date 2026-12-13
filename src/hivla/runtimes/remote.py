@@ -2,7 +2,7 @@
 
 This is the delegation hook: instead of loading a model, forward the (decoded)
 observation to a remote ``/act`` endpoint and return its decoded action chunk. It
-lets hiVLA route a model family to another serving system — another hiVLA server,
+lets hiVLA route a model type to another serving system — another hiVLA server,
 or in the future an autoregressive backbone served by sglang/vLLM — without
 changing the engine or transport above it.
 

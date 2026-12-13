@@ -196,9 +196,9 @@ def test_http_without_session_header_is_one_shared_session(served):
 
 
 def test_spec_with_stateful_backend_reports_it(monkeypatch):
-    from hivla import families
+    from hivla import models
 
-    class Fam(families.FamilyAdapter):
+    class Fam(models.ModelAdapter):
         name = "counting_test"
 
         def build_backend(self, spec):
@@ -207,8 +207,8 @@ def test_spec_with_stateful_backend_reports_it(monkeypatch):
         def build_transforms(self, spec):
             return [], []
 
-    monkeypatch.setitem(families._REGISTRY, "counting_test", Fam())
-    engine = build_engine_from_spec(ModelSpec(family="counting_test", action_horizon=T,
+    monkeypatch.setitem(models._REGISTRY, "counting_test", Fam())
+    engine = build_engine_from_spec(ModelSpec(type="counting_test", action_horizon=T,
                                               action_dim=DOF))
     assert engine.stateful and engine.metadata["stateful"] is True
 

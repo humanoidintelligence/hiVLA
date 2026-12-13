@@ -24,7 +24,7 @@ jobs:
       - run: pip install "ruff>=0.4"
       # F-rules only: the full ruleset also flags pyupgrade rewrites that conflict
       # with the py39 target (see CLAUDE.md "Commands").
-      - run: ruff check src tests --select F
+      - run: ruff check src tests examples --select F
 
   test:
     name: test (py${{ matrix.python }}, ${{ matrix.extras }})
@@ -57,7 +57,7 @@ jobs:
           python -m pip install --upgrade pip
           case "${{ matrix.extras }}" in
             dev)     pip install -e ".[dev]" ;;
-            all)     pip install "hirobot @ git+https://github.com/humanoidintelligence/hiRobot@v0.0.11" \
+            all)     pip install "hirobot @ git+https://github.com/humanoidintelligence/hiRobot@v0.0.15" \
                        && pip install --extra-index-url https://download.pytorch.org/whl/cpu \
                        -e ".[dev,vision,torch,robot,mcp]" ;;
             minimum) pip install "numpy==1.21.*" "pydantic==2.0.*" "pyyaml==6.0.*" \
@@ -79,7 +79,7 @@ jobs:
           python-version: "3.12"
       - run: pip install build
       - run: python -m build
-      - name: Install the wheel and inspect every built-in config
+      - name: Install the wheel and inspect every example config
         working-directory: /tmp
         env:
           # Checkpoint roots some configs reference; inspect does not read them.
@@ -90,16 +90,16 @@ jobs:
           pip install "$GITHUB_WORKSPACE"/dist/*.whl
           hivla --version
           python - <<'EOF'
-          import hivla
-          from hivla.core.config import builtin_configs
+          import pathlib, hivla
           assert "site-packages" in hivla.__file__, hivla.__file__
-          names = builtin_configs()
-          assert names, "no built-in configs in the wheel"
-          print(f"{len(names)} configs: {', '.join(names)}")
+          yamls = list(pathlib.Path(hivla.__file__).parent.rglob("*.yaml"))
+          assert not yamls, f"the wheel ships configs: {yamls}"
           EOF
-          for c in $(python -c "from hivla.core.config import builtin_configs; print(' '.join(builtin_configs()))"); do
-            echo "== $c"; hivla inspect --config "$c" > /dev/null
+          n=0
+          for c in $(find "$GITHUB_WORKSPACE/examples" -name '*.yaml' ! -name router.yaml | sort); do
+            echo "== $c"; hivla inspect --config "$c" > /dev/null; n=$((n + 1))
           done
+          test "$n" -gt 0
       - uses: actions/upload-artifact@v4
         with:
           name: dist

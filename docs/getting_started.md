@@ -8,7 +8,7 @@ served model on a robot, and AI agents.
 
 ## Install for a real model
 
-Each model family pins its own torch / transformers versions, and they conflict
+Each model type pins its own torch / transformers versions, and they conflict
 with each other. So hiVLA does not bring a deep-learning stack: you install it
 as a light library **into the model's own environment**, and run one server per
 model. Pick the extras you need:
@@ -17,7 +17,7 @@ model. Pick the extras you need:
 | --- | --- |
 | `server` | `hivla serve` and `hivla route` (FastAPI, uvicorn) |
 | `client` | `hivla.client` and the `remote` backend (httpx, websockets) |
-| `torch` / `onnx` / `tensorrt` | The `generic` family's backends |
+| `torch` / `onnx` / `tensorrt` | The `generic` model type's backends |
 | `vision` | Image resizing with Pillow |
 | `dev` | pytest and ruff |
 
@@ -36,8 +36,108 @@ launch:
 hivla launch --config <model>             # from any env with hiVLA
 ```
 
-Each family's environment and checkpoint are described in its
-[guide](families/README.md).
+Each model type's environment and checkpoint are described in its
+[guide](models/README.md).
+
+### Check an environment with `hivla setup`
+
+`hivla setup <config>` checks what one config needs in the current environment
+and installs what pip can: hiVLA's extras for that model type, the model's own
+packages, the Python version, the GPU, driver CUDA and torch build, the
+environment variables the config reads, and the weights (with their source,
+license and whether a login is needed). Packages that need a checkout or a
+build (openpi, Isaac-GR00T, flash-attn) are only checked; the report prints how
+to install them and links the model guide. It never runs sudo. Before
+installing or downloading it shows the commands and asks; `--yes` skips the
+question, and with no terminal to ask on (and no `--yes`) it only checks. It
+exits 0 when ready, 1 when something required is missing, 2 on bad arguments or
+a config that does not load.
+
+```bash
+hivla setup examples/gr00t/n1d6_gr1.yaml --check           # check only, install nothing
+hivla setup examples/gr00t/n1d6_gr1.yaml                   # also pip-install missing extras (asks first)
+hivla setup examples/gr00t/n1d6_gr1.yaml --yes             # install without asking
+hivla setup examples/gr00t/n1d6_gr1.yaml --env gr00tn1d6   # set up another env (installs hiVLA there first)
+hivla setup examples/rlinf/pi05_libero.yaml --download-weights   # also fetch Hugging Face weights
+hivla setup examples/echo.yaml --smoke             # then load the model and run one inference
+hivla setup examples/gr00t/n1d6_gr1.yaml --robot fourier_gr1t2   # also run `hirobot setup fourier_gr1t2`
+```
+
+`--dry-run` prints what would be installed or downloaded. `--json` prints the
+report for an agent, in the setup report format the hi* repos share (hiRobot's
+`hirobot setup --json`, schema 1): top level `tool`, `schema`, `mode` (`apply`,
+`check` or `dry_run`; an apply that was not confirmed says `check`), `ready` and
+`targets`. The one target is the config (`target`, `kind`, `path`, `ready`,
+`items`, `commands` an apply runs, `notes`, plus `model`, `model_type`, `python`).
+Each item has `kind`, `name`, `required` and `status`, one of `ok`, `missing`,
+`installed`, `downloaded`, `failed` (this run tried and failed), `blocked`
+(waits on another item, `blocked_by`), `external` or `unknown`; `note` says what
+was found, `how` how to fix it, `error` why it failed, and `auto` whether
+`hivla setup` installs it itself. A dry run is ready when everything left is
+`auto`. The robot side is hiRobot's own `hirobot setup`; hiVLA calls it
+(in-process when hiRobot imports) and puts its whole report under the target's
+`delegated`; `--robot` needs a hiRobot that has `hirobot setup` (0.0.16 or
+later). `--smoke` on a `pokebot` config makes one paid request.
+
+### Build a model's environment with `--install-env`
+
+`hivla setup <config> --install-env` builds a new environment for the
+config's model type instead of checking the current one. It clones the model's
+upstream repository at a pinned commit, creates a [uv](https://docs.astral.sh/uv/)
+environment with the Python it needs, installs the upstream code the way its guide
+does and hiVLA into it, then runs `hivla setup <config>` in that environment.
+It needs `uv` and `git`; the report says how to get uv if it is missing.
+
+```bash
+hivla setup examples/openpi/pi05_libero.yaml --install-env --dry-run   # list the commands
+hivla setup examples/openpi/pi05_libero.yaml --install-env             # asks, then installs
+hivla setup examples/xpolicylab/demo_g1.yaml --install-env --yes --smoke
+hivla setup examples/starvla/qwengr00t_gr1.yaml --install-env --ref <commit>
+```
+
+Everything goes under `--prefix` (default
+`$HIVLA_HOME/envs/<type>`, with `HIVLA_HOME` defaulting to
+`~/.cache/hivla`): the checkout in `<prefix>/<repo>`, the environment in
+`<prefix>/env` (serve with `<prefix>/env/bin/hivla serve --config ...` or point
+a config's `launch.env` at it) and a record of what was done in
+`<prefix>/hivla-env.json`. It never installs into the running environment
+and never uses a non-empty directory it did not create; running it again on
+its own prefix skips the steps already done.
+
+| Type | Pinned at | Python | Environment |
+|---|---|---|---|
+| openpi | `650c5b0` | 3.11 | `uv sync` from openpi's `uv.lock` |
+| gr00t | tag `n1.6-release` | 3.12 | `uv sync` from Isaac-GR00T's `uv.lock` (includes the flash-attn wheel) |
+| lerobot | `9f45b7b` (v0.6.2) | 3.12 | `uv venv`, torch 2.10, lerobot editable |
+| xpolicylab | `6baccd5` | 3.11 | `uv venv`, XPolicyLab editable |
+| starvla, rlinf | none: pass `--ref` | 3.10, 3.11 | `uv venv`, the guide's steps |
+
+Steps that build against the machine's CUDA (StarVLA's flash-attn) or belong
+to one XPolicyLab policy (its `install.sh`) are printed, not run. The
+confirmation is the same as above: one question listing every command, `--yes`
+to skip it, only a check with no terminal. The new environment's report is
+under the target's `delegated` (`by: "hivla setup"`); its `--smoke` runs when
+the install was approved, `--download-weights` only with `--yes`. In the
+report the checks of this machine (uv, git, the prefix) are kind `system` and
+the install steps (checkout, environment, packages) kind `python`.
+
+A config's optional `setup:` section lists its weights and smoke-test inputs;
+loading ignores it:
+
+```yaml
+setup:
+  env:
+    HIVLA_MODELS: directory holding the downloaded base checkpoints
+  weights:
+    - name: GR00T-N1.6-3B
+      path: ${HIVLA_MODELS}/Isaac-GR00T-n1.6/checkpoints/GR00T-N1.6-3B
+      source: hf://nvidia/GR00T-N1.6-3B   # hf:// is downloaded by --download-weights
+      license: NVIDIA's, in the repo's LICENSE file
+      login: true
+  smoke:
+    image_size: [256, 256]     # per camera, unless policy.cameras gives sizes
+    state_dim: 29              # joint_pos length (default policy.action_dim)
+```
 
 ## Worked example: GR00T N1.6 on the Fourier GR-1
 
@@ -66,7 +166,7 @@ export HIVLA_MODELS=/path/to/your/models
 hf download nvidia/GR00T-N1.6-3B --local-dir $HIVLA_MODELS/Isaac-GR00T-n1.6/checkpoints/GR00T-N1.6-3B
 ```
 
-`src/hivla/configs/gr00t_n1d6_gr1.yaml` reads the checkpoint path from `${HIVLA_MODELS}`.
+`examples/gr00t/n1d6_gr1.yaml` reads the checkpoint path from `${HIVLA_MODELS}`.
 Configs expand `~`, `$VAR`, `${VAR}` and `${VAR:-default}`, so they hold no
 machine-specific paths. An unset variable without a default is an error, so a
 path can't silently point at the wrong place.
@@ -75,8 +175,8 @@ path can't silently point at the wrong place.
 loading weights:
 
 ```bash
-hivla inspect --config gr00t_n1d6_gr1     # prints what will be served
-hivla serve   --config gr00t_n1d6_gr1     # loads GR00T on the GPU, listens on :8000
+hivla inspect --config examples/gr00t/n1d6_gr1.yaml     # prints what will be served
+hivla serve   --config examples/gr00t/n1d6_gr1.yaml     # loads GR00T on the GPU, listens on :8000
 ```
 
 **4. Check that it answers**, from another shell:
@@ -91,15 +191,15 @@ loads it in-process, sends synthetic observations and checks every chunk's
 shape (`--http` / `--ws` go through a local server it starts itself):
 
 ```bash
-python scripts/smoke_gr00t_n1d6.py --config gr00t_n1d6_gr1 --iters 10
+python scripts/smoke_gr00t_n1d6.py --config examples/gr00t/n1d6_gr1.yaml --iters 10
 ```
 
 **5. Drive a robot with it**, with `hivla.robot` (next section) or through
 hiAgent: set `vla.endpoint` in a hiAgent robot config to `http://<host>:8000`.
 See hiAgent's [quick start](https://github.com/humanoidintelligence/hiAgent#quick-start).
 
-The other families work the same way, each in its own environment with its own
-built-in config (`hivla configs` lists them); their [guides](families/README.md) list the
+The other model types work the same way, each in its own environment with its own
+example config in [`examples/`](../examples/README.md); their [guides](models/README.md) list the
 steps. Each config reads its checkpoint from an environment variable you must
 set: `gr00t` and `starvla` from `${HIVLA_MODELS}`, `openpi` from
 `${OPENPI_DATA_HOME}`, `rlinf` from `${RLINF_CKPT}` (and `${OPENPI_DATA_HOME}`
@@ -136,7 +236,7 @@ sends an `observe` before each further step. A real robot is paced at its
 is told to `hold()` before the error is raised.
 
 To try it with no weights, serve XPolicyLab's `demo_policy` for the MuJoCo G1
-(`src/hivla/configs/xpolicylab_demo_g1.yaml`, see the [XPolicyLab guide](families/xpolicylab.md))
+(`examples/xpolicylab/demo_g1.yaml`, see the [XPolicyLab guide](models/xpolicylab.md))
 and run the code above from hiRobot's environment.
 
 `run_episode` is a minimal loop. The full agent loop lives in
@@ -147,16 +247,37 @@ through `hivla.client` and plays the returned chunks on hiRobot.
 
 [hiBench](https://github.com/humanoidintelligence/hiBench) runs the benchmark
 in its own environment and talks to the model over the network, so the
-simulator and the model never share packages. hiVLA registers a hiBench policy
-named `hivla` (`hivla.bench:HiVlaPolicy`); the benchmark's environment needs
-hiBench, hiRobot and `hivla[client]`:
+simulator and the model never share packages. The hiBench policy is
+[`examples/benchmark/hibench_policy.py`](../examples/benchmark/hibench_policy.py)
+(`HiVlaPolicy`), a script in the hiVLA checkout. The `hivla` package itself does
+not import or depend on hiBench. hiBench loads the policy by file path; the
+benchmark's environment needs hiBench, hiRobot and `hivla[client]`:
 
 ```bash
 # model environment
-hivla serve --config <model> --port 8011
+hivla serve --config examples/openpi/pi05_libero.yaml --host 127.0.0.1 --port 8011
 # benchmark environment
-hibench run libero --policy hivla -p model=openpi-pi05-libero -p endpoint=http://127.0.0.1:8011
+hibench run libero -o gripper=raw \
+    --policy <hiVLA checkout>/examples/benchmark/hibench_policy.py:HiVlaPolicy \
+    -p model=openpi-pi05-libero -p endpoint=http://127.0.0.1:8011
 ```
+
+`-o gripper=raw` is for openpi's LIBERO models, which already output LIBERO's own
+gripper command in `[-1, 1]`. hiBench's default (`openness`) converts it again
+and the gripper ends up inverted. See hiBench's LIBERO guide for the option.
+
+[`examples/benchmark/hibench_libero.sh`](../examples/benchmark/hibench_libero.sh) does both steps:
+it starts `hivla serve` on 127.0.0.1, waits for it, runs the command above and
+stops the server. The two environments' executables come from `HIVLA` and
+`HIBENCH`, and arguments go to `hibench run`:
+
+```bash
+HIVLA=<openpi env>/bin/hivla HIBENCH=<hiBench env>/bin/hibench \
+    examples/benchmark/hibench_libero.sh --tasks 0 --trials 1
+```
+
+The policy's name in the run's identity is `hivla`, not the file's path, so
+runs started from different checkouts or machines still pool, resume and merge.
 
 Each episode is one `run_episode` on hiBench's evaluator, run until the
 evaluator ends it. hiBench alone decides success. A model that says it
@@ -164,7 +285,7 @@ finished (a chunk with `extra["done"]`) ends the episode, and its claim is
 recorded next to hiBench's verdict without being scored.
 
 hiBench pools results whose policy options match, ignoring the options that
-only say where the server is. For `hivla` those are `endpoint`, `timeout` and
+only say where the server is. For this policy those are `endpoint`, `timeout` and
 `wire`, so workers on different ports pool into one run and a run can resume
 on a new port. Name the model with `-p model=` (or `-p checkpoint=`): **with
 only `endpoint` given, results from different models pool into one run.** The
@@ -186,7 +307,9 @@ hiBench writes every option into the result file, so the server's
 
 One policy talks to one server. A stateful model (XPolicyLab, for example)
 serves one session at a time, so give every parallel `hibench run` process its
-own server and its own `-p endpoint=`. A stateless model can share one server.
+own server and its own `-p endpoint=`, or point them all at one
+[`hivla route`](api.md#router) with at least as many backends as parallel
+processes. A stateless model can share one server.
 
 ## AI agents (MCP)
 
@@ -199,7 +322,7 @@ planning tools) and hiRobot's own MCP server, so one agent can connect to all
 three. It needs Python 3.10+ and `pip install 'hivla[mcp]'`:
 
 ```bash
-hivla serve --config echo_example --port 8000 &       # or any model, in its own env
+hivla serve --config examples/echo.yaml --port 8000 &       # or any model, in its own env
 claude mcp add hivla -- hivla mcp --endpoint http://127.0.0.1:8000
 ```
 

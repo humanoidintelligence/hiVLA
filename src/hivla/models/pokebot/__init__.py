@@ -1,0 +1,1 @@
+"""The ``pokebot`` model type."""

@@ -12,7 +12,7 @@ subclassing the model or the backend. :class:`~hivla.core.policy.VlaPolicy` runs
 
 The transforms here are deliberately *model-agnostic* (rename / select / pad /
 slice / normalize). Model-specific tokenization and image encoding live in the
-family adapters (``hivla.families``), which import the model family's native
+model adapters (``hivla.models``), which import the model type's native
 preprocessing — the "keep the native transform chain, enter through one inference
 interface" principle RLinf uses for openpi.
 """
@@ -360,7 +360,7 @@ class ConcatState(DataTransformFn):
     order; each is flattened, cast to float32 and concatenated into ``key``.
     LIBERO's 8-D state, for example, is ``[[ee_poses, eef], [extra, gripper_qpos]]``
     when the driver reports a 7-D pose (the axis-angle conversion stays in the
-    family). A missing field raises with its name instead of feeding the model
+    model's adapter). A missing field raises with its name instead of feeding the model
     a short vector.
     """
 

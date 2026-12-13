@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hivla"
-version = "0.0.5"
+version = "0.0.6"
 description = "A unified serving layer for deploying diverse VLA models."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -38,7 +38,7 @@ client = ["httpx>=0.27", "websockets>=12.0", "msgpack>=1.0"]
 vision = ["Pillow>=9.0"]
 # hivla.robot (run_episode, chunk_from_dict): drive a hiRobot Robot with a hiVLA server.
 # hiRobot is not on PyPI; install it first (pip install "hirobot @ git+https://github.com/humanoidintelligence/hiRobot").
-# Tested with hiRobot 0.0.2 to 0.0.11.
+# Tested with hiRobot 0.0.2 to 0.0.15.
 robot = ["hirobot>=0.0.2", "hivla[client]"]
 # `hivla mcp`: serve a model's tools to an LLM agent over MCP (the mcp SDK needs Python 3.10+).
 mcp = ["mcp>=2.3,<3; python_version >= '3.10'", "Pillow>=9.0", "hivla[client]"]
@@ -50,12 +50,6 @@ dev = ["pytest>=7.0", "ruff>=0.4", "fastapi>=0.110", "uvicorn>=0.27", "httpx>=0.
 [project.scripts]
 hivla = "hivla.cli:main"
 
-# hiBench loads `--policy hivla` from here (hivla/bench.py). It needs hiBench and
-# hiRobot in the benchmark's environment, plus hivla[client]; neither is on PyPI,
-# so they are not declared as dependencies.
-[project.entry-points."hibench.policies"]
-hivla = "hivla.bench:HiVlaPolicy"
-
 [project.urls]
 Homepage = "https://github.com/humanoidintelligence/hiVLA"
 Repository = "https://github.com/humanoidintelligence/hiVLA"
@@ -63,10 +57,6 @@ Changelog = "https://github.com/humanoidintelligence/hiVLA/blob/main/CHANGELOG.m
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[tool.setuptools.package-data]
-# Built-in serving configs, usable by name: `hivla serve --config gr00t_n1d6_gr1`.
-"hivla" = ["configs/*.yaml"]
 
 [tool.ruff]
 line-length = 100

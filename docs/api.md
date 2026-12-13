@@ -4,7 +4,7 @@ English | [简体中文](./api.zh-CN.md)
 
 This page lists the interfaces hiVLA exposes: the HTTP / WebSocket endpoints a
 client calls, the wire format, the serving config, the CLI, and the Python API
-for building an engine and adding a model family or backend. Names under
+for building an engine and adding a model type or backend. Names under
 [Top-level package](#top-level-package) are importable as `from hivla import ...`.
 
 hiVLA serves `observation → action chunk`. Preprocessing (rename, normalize,
@@ -29,7 +29,7 @@ served model on a robot.
 - [InferenceEngine and AsyncInferenceEngine](#inferenceengine-and-asyncinferenceengine)
 - [VlaPolicy](#vlapolicy)
 - [Transforms](#transforms)
-- [Model families](#model-families)
+- [Models](#models)
 - [Backends](#backends)
 - [Embedding the server](#embedding-the-server)
 
@@ -42,7 +42,7 @@ served model on a robot.
 | `build_engine`, `build_engine_from_spec` | functions | `hivla.core.build` | Config / spec → `InferenceEngine` |
 | `InferenceEngine`, `AsyncInferenceEngine`, `ObservationCache` | classes | `hivla.serving.engine` | Serving lifecycle, caching, batching |
 | `VlaPolicy` | class | `hivla.core.policy` | Input transforms → backend → output transforms |
-| `FamilyAdapter`, `get_adapter`, `available_families` | class / functions | `hivla.families` | Per-model-family extension point |
+| `ModelAdapter`, `get_adapter`, `available_models` | class / functions | `hivla.models` | Per-model-type extension point |
 | `ModelBackend`, `EchoBackend`, `build_backend`, `infer_backend` | class / functions | `hivla.runtimes` | Tensor-in / tensor-out model runners |
 | `__version__` | str | `hivla` | Package version |
 
@@ -55,14 +55,14 @@ first use, so `import hivla.client` loads only numpy and `hivla.protocol`
 
 ```bash
 pip install -e '.[server,client]'
-hivla inspect --config echo_example       # resolve the config, load no weights
-hivla serve   --config echo_example       # HTTP + WebSocket on :8000
+hivla inspect --config examples/echo.yaml       # resolve the config, load no weights
+hivla serve   --config examples/echo.yaml       # HTTP + WebSocket on :8000
 ```
 
-`src/hivla/configs/echo_example.yaml` uses the echo backend, which needs no checkpoint and
+`examples/echo.yaml` uses the echo backend, which needs no checkpoint and
 returns a zero chunk of shape `(action_horizon, action_dim)`. Any config without
 `model.checkpoint` (or with `model.backend: echo`) does the same.
-`src/hivla/configs/example.yaml` lists every option; it names a checkpoint, so `auto`
+`examples/generic.yaml` lists every option; it names a checkpoint, so `auto`
 picks `torch` for it.
 
 From Python, with [`hivla.client`](#clients-hivlaclient):
@@ -96,7 +96,7 @@ the key yet, so do not expose the port beyond a trusted network.
 **Metadata.** Built from the spec:
 
 ```json
-{"protocol_version": 3, "model": "example-vla", "family": "generic",
+{"protocol_version": 4, "model": "example-vla", "model_type": "generic",
  "action_horizon": 16, "n_action_steps": 16, "action_dim": 7,
  "control_mode": "position", "cameras": ["head", "left_wrist", "right_wrist"],
  "state_layout": null, "joint_names": null, "gripper": "raw",
@@ -149,8 +149,9 @@ observation cache and without batching (`runtime.cache: false`,
 2. The client sends `{"type": "act", "observation": {...}}`. It may add
    `"timings": true`.
 3. The server replies `{"type": "action", "chunk": {...}}`, or
-   `{"type": "error", "detail": "..."}` for a bad message or a session error.
-   The connection stays open.
+   `{"type": "error", "detail": "..."}` for a bad message or a session error,
+   with `"code": "MODEL_OUTPUT_INVALID"` added when the model's chunk failed
+   the check below. The connection stays open.
 4. `{"type": "reset"}` starts an episode and is answered `{"type": "reset"}`;
    `{"type": "observe", "observation": {...}}` is answered `{"type": "observed"}`.
 
@@ -164,7 +165,7 @@ permessage-deflate because camera frames barely compress.
 (units, quaternion order `[x, y, z, w]`, gripper opening, control modes), so a
 reply can be turned into a `hirobot.ActionChunk` field for field. hiVLA does not
 import hiRobot; `tests/test_hirobot_contract.py` checks the two agree when
-hiRobot is installed. `/metadata` reports `protocol_version` (currently 3).
+hiRobot is installed. `/metadata` reports `protocol_version` (currently 4).
 
 **Arrays** are encoded as:
 
@@ -193,9 +194,9 @@ subset of hiRobot's `Observation`:
 | `instruction` | string |
 | `extra` | `{key: array, scalar or nested dict}` |
 
-What the model reads depends on its family, `rename_inputs` and
+What the model reads depends on its model type, `rename_inputs` and
 `state_layout`. `state_layout` (config `policy` section) concatenates
-structured fields into `joint_pos` before the family sees it, for example
+structured fields into `joint_pos` before the model type sees it, for example
 `[[ee_poses, eef], [gripper, eef]]`; a missing field is an error.
 
 **Action chunk** (reply). The keys are hiRobot's `ActionChunk` fields; only
@@ -217,8 +218,15 @@ the ones that are set are sent:
 
 The server checks the chunk before it sends it: a known `mode`, per-step
 arrays with the same leading horizon (equal to `action_horizon` when set),
-`joint_names` rules, and the `parts` rules at every depth. A chunk that fails
-raises on the server. With `gripper_range: {name: [closed, open]}` in the
+`joint_names` rules, the `parts` rules at every depth, and no NaN or inf in
+any float array (including `kp` / `kd`). A chunk that fails raises
+`hivla.core.policy.ChunkError` (a `ValueError`) on the server. `/act` answers
+500 with `{"detail": {"code": "MODEL_OUTPUT_INVALID", "message": "..."}}`, the
+message naming the field and, for NaN / inf, the first bad index; `/ws`
+replies with an `error` that has the same `code`. `predict_actions` returns
+`MODEL_OUTPUT_INVALID` with `--config` and with `--endpoint` (also behind
+`hivla route`). Joint limits are not checked here; hiRobot's `SafetyGate` checks them on the
+robot side. With `gripper_range: {name: [closed, open]}` in the
 config, gripper commands are mapped from the model's range to an opening in
 [0, 1] and `/metadata` reports `gripper: opening` (otherwise `raw`).
 
@@ -286,20 +294,50 @@ other error, after telling the robot to `hold()`.
 
 ## Router
 
-`hivla route --config router.yaml` starts a gateway that load-balances
-`POST /act` across several `hivla serve` backends (for example one per GPU). It
-holds no model. Clients point at the router exactly as at one server. Needs
-`pip install 'hivla[server,client]'`.
+`hivla route --config router.yaml` starts a gateway in front of several
+`hivla serve` backends (for example one per GPU) that serve the same model. It
+holds no model. It serves the same API as one server, so clients, including
+hiBench's policy (`examples/benchmark/hibench_policy.py`, `-p endpoint=...`), point at
+the router exactly as at one server. Needs `pip install 'hivla[server,client]'`.
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/health` | `{"status": "ok", "backends": [...], "policy": "..."}` |
-| `POST` | `/act` | Forwarded to one backend. The body and `?timings=` go through unchanged |
+| `GET` | `/health` | `{"status": "ok", "backends": [...], "policy": "...", "stateful": false}` |
+| `GET` | `/metadata` | The pool's metadata (every backend serves the same) |
+| `POST` | `/act` | Stateless model: to one backend chosen by `policy`. Stateful model: to the session's backend. The body and `?timings=` go through unchanged |
+| `POST` | `/reset`, `/observe` | To the session's backend |
+| `WS` | `/ws` | Each connection is pinned to the backend with the fewest open `/ws` connections; frames are relayed both ways |
 
-`/ws`, `/metadata`, `/reset` and `/observe` are not routed, so serve stateful
-models without the router and connect to a backend directly for those.
-A backend that cannot be reached gives `502`; a backend error status (for
-example `400`) is passed through.
+**Startup.** The router reads `/metadata` from every backend and does not
+start unless all of them answer within `startup_timeout` (default 60 s; a
+backend still loading its model is asked again every half second) and all
+of them are identical. Different models or configs behind one router are an
+error.
+
+**Sessions.** On a stateful model the router keeps a table of which backend
+each session (the `X-Hivla-Session` header) is on, so one episode's `reset`,
+`observe` and `act` reach the backend that holds its state, whatever `policy`
+says. A `reset` from a new session gets a backend that no session owns; when
+every backend has an owner, it takes over the one whose owner was least
+recently active (its last `reset`, `observe` or `act`), as a new `reset` takes
+the model over on one server. The evicted session's entry is dropped, so its
+next request goes to its hash backend (`crc32(session) % len(backends)`),
+which does not hold it and answers `409`. A known session's `reset` keeps its
+backend. So with at least as many backends as parallel episodes, no two
+concurrent episodes share a backend. Every `hivla.client` sends its own
+session; requests without the header form one session on the first backend,
+as on one server.
+
+The table is in memory and is lost when the router restarts. Until a
+session's next `reset`, its `observe` and `act` then go to its hash backend,
+which answers `409` if that is not where its episode is. On a stateless model
+there is no table: `reset` and `observe` go to the hash backend.
+
+There is no failover. A backend that cannot be reached gives `502` (a `/ws`
+connection is closed with code `1011`), because the episode's state is gone
+with it; a backend error status (for example `400` or `409`) is passed through.
+`api_key` is checked on `/act`, `/reset`, `/observe` and `/ws` and sent
+upstream.
 
 ```yaml
 router:
@@ -310,8 +348,11 @@ router:
   host: 0.0.0.0
   port: 8000
   timeout: 30.0             # seconds per forwarded request
-  # api_key: secret         # required on the router's /act and forwarded upstream
+  startup_timeout: 60.0     # seconds to wait for every backend's /metadata
+  # api_key: secret         # required on /act, /reset, /observe, /ws; forwarded upstream
 ```
+
+`policy` applies to `/act` on a stateless model:
 
 | Policy | Behavior |
 |---|---|
@@ -320,9 +361,12 @@ router:
 | `consistent_hash` | Hash the observation content so a repeated observation reaches the same backend and hits its cache. Decodes the body; a malformed body gets `400` |
 
 Python: `hivla.serving.router.create_router_app(backends, policy="round_robin",
-api_key=None, timeout=30.0)` returns the FastAPI app, and `run_router(...)`
-(same arguments plus `host`, `port`) runs it. `hivla.serving.router.make_policy(name)`
-builds a policy.
+api_key=None, timeout=30.0, startup_timeout=60.0)` returns the FastAPI app, and
+`run_router(...)` (same arguments plus `host`, `port`) runs it.
+`hivla.serving.router.make_policy(name)` builds a policy, and
+`SessionTable(n)` is the stateful session table (`assign(session)` on reset,
+`lookup(session)` otherwise), and `session_backend(session, n)` is its hash
+fallback.
 
 ## MCP server
 
@@ -336,11 +380,11 @@ The model comes from one of two places:
 - `--endpoint URL`: a running `hivla serve`. The model stays in its own
   environment and the MCP server runs in any environment with `hivla[mcp]`.
 - `--config X`: the model is loaded in the MCP server's own process. Use it for
-  `echo_example`, small models and tests.
+  `examples/echo.yaml`, small models and tests.
 
 ```bash
 hivla mcp --endpoint http://127.0.0.1:8000                # stdio, for a client to start
-hivla mcp --config echo_example --transport http --port 8100   # streamable HTTP at /mcp
+hivla mcp --config examples/echo.yaml --transport http --port 8100   # streamable HTTP at /mcp
 claude mcp add hivla -- hivla mcp --endpoint http://127.0.0.1:8000
 ```
 
@@ -412,6 +456,7 @@ Every result, success or failure, has `structuredContent`
 | `BUSY` | A stateful model held by another session (another caller reset it last) |
 | `BACKEND_UNAVAILABLE` | The `--endpoint` server is down or answers 5xx (except 504) |
 | `TIMEOUT` | The request to the `--endpoint` server timed out (or 504) |
+| `MODEL_OUTPUT_INVALID` | The model ran but its action chunk failed the chunk check (NaN / inf, a wrong shape or horizon); the message names the field. A model or config problem, not the observation's. hiVLA's own code, not one of those the hi* MCP servers share |
 | `INTERNAL` | Anything else, including a wrong `--api-key` (401 / 403: a setting to fix, not worth retrying) |
 
 In Python, `hivla.serving.mcp.ModelTools.from_config(config)` /
@@ -425,14 +470,14 @@ runs one.
 A YAML file read by `hivla serve` / `hivla inspect` through `load_config`. In
 string values, `~` expands to the home directory, `$VAR` / `${VAR}` to an
 environment variable, and `${VAR:-default}` to the variable or the default. An
-unset variable with no default raises `KeyError`. Examples are in `src/hivla/configs/`.
+unset variable with no default raises `KeyError`. Examples are in the repository's `examples/`.
 
 ```yaml
 model:
   name: example-vla
-  family: generic           # generic | lerobot | openpi | gr00t | starvla | rlinf
+  type: generic           # generic | lerobot | openpi | gr00t | starvla | rlinf
   checkpoint: ${CKPT_DIR}/example.pt
-  backend: auto             # generic family only: auto | echo | torch | onnx | tensorrt | remote
+  backend: auto             # generic model type only: auto | echo | torch | onnx | tensorrt | remote
   action_horizon: 16
   n_action_steps: 8         # steps a client executes per chunk; default action_horizon
 
@@ -449,14 +494,17 @@ policy:
   action_dim: 7
   control_mode: position    # `mode` attached to chunks that do not set one
   cameras: [head, left_wrist]
-  norm_stats: path/to/norm_stats.json   # or an inline dict; generic family only
+  norm_stats: path/to/norm_stats.json   # or an inline dict; generic model type only
   rename_inputs: {joint_pos: state}     # observation key -> model key
   rename_outputs: {action: joint_targets}
   state_layout: [[joint_pos], [gripper, eef]]   # observation fields -> joint_pos, in order
   gripper_range: {eef: [1, -1]}       # model's value when [closed, open] -> opening [0, 1]
   joint_names: [joint_1, joint_2]     # training joint order, reported in /metadata
 
-native_kwargs: {}           # top level: family-specific loader arguments
+native_kwargs: {}           # top level: type-specific loader arguments
+
+setup:                      # read by `hivla setup` only: env notes, weights, smoke inputs
+  weights: [{name: m, path: /models/m, source: "hf://org/m", license: apache-2.0}]
 
 server:
   transport: http           # informational; /act and /ws are always mounted
@@ -468,7 +516,7 @@ server:
 
 Each field maps to a `ModelSpec` field of the same name. Top-level keys other
 than `model` / `runtime` / `policy` / `server` (such as `native_kwargs`) are kept
-on the spec as extras, and the family reads what it needs.
+on the spec as extras, and the model type reads what it needs.
 
 `hivla serve` currently binds to `--host` / `--port`, which default to `0.0.0.0`
 and `8000`, so `server.host` / `server.port` in the config have no effect on it.
@@ -487,15 +535,16 @@ present:
 
 ## CLI
 
-Installed as `hivla`. `--config` takes a file path or the name of a built-in
-config in `src/hivla/configs/` (`gr00t_n1d6_gr1`); an existing file wins over a
-built-in of the same name.
+Installed as `hivla`. `--config` takes the path to a YAML file. hiVLA ships no
+configs in the package; the repository's `examples/` has one per model type
+(`examples/gr00t/n1d6_gr1.yaml`).
 
 | Command | Description |
 |---|---|
 | `hivla --version` | Print the version |
-| `hivla configs` | List the built-in configs |
-| `hivla inspect --config PATH` | Print the resolved metadata, the backend that `auto` resolves to (`family:<name>` for non-generic families) and the available families. Loads no weights |
+| `hivla inspect --config PATH` | Print the resolved metadata, the backend that `auto` resolves to (`model:<type>` for non-generic model types), the available model types and `problems`: unknown, missing or ill-typed `native_kwargs` keys. Loads no weights; exits 1 if there are problems |
+| `hivla setup CONFIG [--check \| --dry-run] [--yes] [--json] [--smoke] [--download-weights] [--robot HIROBOT_CONFIG] [--env ENV]` | Check what the config needs here (Python, extras, the model's packages, GPU / CUDA / torch, environment variables, weights) and pip-install the missing extras, after asking (`--yes`: don't ask; no terminal: only check). `--json` is the shared setup report (schema 1). Exits 0 ready, 1 something required missing, 2 bad arguments or the config does not load. See [Getting started](getting_started.md#check-an-environment-with-hivla-setup) |
+| `hivla setup CONFIG --install-env [--prefix DIR] [--ref REF] [--check \| --dry-run] [--yes] [--json] [--smoke] [--download-weights]` | Build a new uv environment for the config's model type under `--prefix` (default `$HIVLA_HOME/envs/<type>`): clone the model's upstream repository at its pinned commit (`--ref` overrides it; StarVLA and RLinf have no pin and need it), install it and hiVLA, then run `hivla setup CONFIG` there and put its report under `delegated`. Same confirmation, report and exit codes as above; refuses a non-empty prefix it did not create and the running environment. See [Getting started](getting_started.md#build-a-models-environment-with---install-env) |
 | `hivla serve --config PATH [--host H] [--port P]` | Build the engine, load the model, serve HTTP + WebSocket (blocking) |
 | `hivla launch --config PATH [--env ENV] [--host H] [--port P] [--ready-timeout S] [--log FILE]` | Run `hivla serve` with the Python of the config's `launch.env` (a conda env name, prefix or interpreter) and wait for `/health` |
 | `hivla route --config PATH [--host H] [--port P]` | Run the [router](#router) from the config's `router:` section |
@@ -509,7 +558,7 @@ description of one servable model.
 | Group | Field | Default |
 |---|---|---|
 | model | `name` | `"vla"` |
-| | `family` | `"generic"` |
+| | `model type` | `"generic"` |
 | | `checkpoint` | `None` |
 | | `backend` | `"auto"` |
 | | `action_horizon` | `16` |
@@ -546,15 +595,15 @@ Extra keys (such as `native_kwargs`) are available as `spec.model_extra`.
 from hivla import load_config, build_engine
 from hivla.serving.server import serve
 
-engine = build_engine(load_config("example"))
+engine = build_engine(load_config("examples/echo.yaml"))
 serve(engine, host="0.0.0.0", port=8000)
 ```
 
 | Function | Description |
 |---|---|
-| `load_config(path) -> dict` | Read YAML (a path or a built-in config name) with `~` / environment-variable expansion |
+| `load_config(path) -> dict` | Read a YAML file by path with `~` / environment-variable expansion |
 | `build_engine(config) -> InferenceEngine` | `ModelSpec.from_config(config)`, then `build_engine_from_spec` |
-| `build_engine_from_spec(spec) -> InferenceEngine` | Look up the family adapter, build its backend and transforms, wrap them in a `VlaPolicy`, add an `ObservationCache` if `spec.cache` is set |
+| `build_engine_from_spec(spec) -> InferenceEngine` | Look up the adapter for `spec.type`, build its backend and transforms, wrap them in a `VlaPolicy`, add an `ObservationCache` if `spec.cache` is set |
 
 The engine is returned unstarted. `serve()` starts it; call `engine.start()`
 yourself when using the engine in-process.
@@ -639,21 +688,21 @@ must equal it. A failure raises `ValueError`.
 infers it from the fields present (`zscore` by default). Statistics wider than the
 data are sliced to the data's last-axis width.
 
-Only the `generic` family applies `norm_stats`. Every family applies
+Only the `generic` model type applies `norm_stats`. Every model type applies
 `rename_inputs` before the backend and `rename_outputs` after it.
-`build_engine` adds two transforms around every family: `ConcatState`
+`build_engine` adds two transforms around every model type: `ConcatState`
 (`state_layout`) first on the input side, and `GripperToOpening`
 (`gripper_range`) last on the output side.
 
-## Model families
+## Models
 
-`hivla.families`. A family adapter decides how one family of models is loaded
-(the backend) and how its I/O is wrapped (the transforms). Adding a model family
-means registering an adapter. You do not subclass `VlaPolicy`. Each family's
+`hivla.models`. An adapter decides how the checkpoints of one model type are loaded
+(the backend) and how its I/O is wrapped (the transforms). Adding a model type
+means registering an adapter. You do not subclass `VlaPolicy`. Each model type's
 environment, config keys and field mapping are in its
-[guide](families/README.md).
+[guide](models/README.md).
 
-| Family | Loads through | Notes |
+| Type | Loads through | Notes |
 |---|---|---|
 | `generic` | `build_backend(spec.backend, ...)` | hiVLA owns normalization: `rename_inputs` → `Normalize` → backend → `Unnormalize` → `rename_outputs` |
 | `lerobot` | LeRobot v0.6.2 checkpoint and its pre/post processors | Observation keys are lerobot feature names (`observation.state`, `observation.images.<cam>`) |
@@ -662,37 +711,53 @@ environment, config keys and field mapping are in its
 | `starvla` | StarVLA `baseframework` checkpoint | State encoding, image resizing and unnormalization run on the server |
 | `rlinf` | RLinf's openpi PyTorch reimplementation | Requires `native_kwargs.config` |
 
-Non-generic families ignore `model.backend` and `norm_stats` and take loader
-options from the top-level `native_kwargs`. The per-family example configs in `src/hivla/configs/` show the
-keys each one expects.
+Non-generic model types ignore `model.backend` and `norm_stats` and take loader
+options from the top-level `native_kwargs`. Each one's keys are the fields of a frozen
+dataclass in `models/<type>/configuration_<type>.py` (`OpenpiConfig`, `Gr00tConfig`, ...,
+subclasses of `hivla.models.base.ModelConfig`); an unknown key, a missing required one or a
+value of the wrong type is an error. The example configs in `examples/<type>/` show them in use.
 
 ```python
-from hivla.families import FamilyAdapter, register_family
+from hivla.models import ModelAdapter, register_model
 
-class MyFamily(FamilyAdapter):
-    name = "my_family"
+class MyAdapter(ModelAdapter):
+    name = "my_model"
     def build_backend(self, spec):
         return MyBackend(spec.checkpoint)
     def build_transforms(self, spec):
         return [], []           # (input_transforms, output_transforms)
 
-register_family(MyFamily())
+register_model(MyAdapter())
 ```
+
+A separate package can add a model type without code that calls
+`register_model`. Either declare an entry point in its `pyproject.toml` and write
+`type: my_model` in the config:
+
+```toml
+[project.entry-points."hivla.models"]
+my_model = "my_pkg.hivla_model:MyAdapter"
+```
+
+or write the import path as the type: `type: my_pkg.hivla_model:MyAdapter`. The
+value is a `ModelAdapter` subclass or instance. Its module is imported the first
+time the type is used. hiVLA never runs code from a checkpoint directory.
 
 | Function / class | Description |
 |---|---|
-| `FamilyAdapter` | Abstract: `name`, `build_backend(spec)`, `build_transforms(spec) -> (inputs, outputs)` |
-| `register_family(adapter)` | Register an adapter instance under `adapter.name`. An existing name is replaced |
-| `get_adapter(family)` | Raises `ValueError` listing available families |
-| `available_families()` | Names in registration order |
-| `rename_transforms(spec)` | `(inputs, outputs)` with only the spec's `rename_inputs` / `rename_outputs`, for a family whose model normalizes by itself |
-| `GenericFamily` | The `generic` adapter |
-| `NativeFamily(name, module, factory, call_method="infer", default_kwargs=None)` | Adapter for a package whose factory `module.factory(checkpoint=..., **native_kwargs)` returns a policy. Inference calls the policy itself if it is callable, otherwise its `call_method`. A non-dict result is taken as `joint_targets` |
+| `ModelAdapter` | Abstract: `name`, `build_backend(spec)`, `build_transforms(spec) -> (inputs, outputs)` |
+| `register_model(adapter)` | Register an adapter instance under `adapter.name`. An existing name is replaced |
+| `get_adapter(model_type)` | The adapter for a type: registered ones first, then the built-in table `MODELS` (`hivla.models.auto`), the `hivla.models` entry points, and a `package.module:Class` path. Raises `ValueError` listing available model types |
+| `available_models()` | Built-in types, then registered ones, then entry points. Imports none of them |
+| `ModelConfig` | Base of the `native_kwargs` dataclasses; an adapter's `config_class` names its own |
+| `rename_transforms(spec)` | `(inputs, outputs)` with only the spec's `rename_inputs` / `rename_outputs`, for a model type whose model normalizes by itself |
+| `GenericAdapter` | The `generic` adapter |
+| `NativeAdapter(name, module, factory, call_method="infer", default_kwargs=None)` | Adapter for a package whose factory `module.factory(checkpoint=..., **native_kwargs)` returns a policy. Inference calls the policy itself if it is callable, otherwise its `call_method`. A non-dict result is taken as `joint_targets` |
 
 ## Backends
 
-`hivla.runtimes` runs one checkpoint format; each family's own backend is in
-`hivla.families.<name>`. A backend maps a dict of already-preprocessed inputs to a dict
+`hivla.runtimes` runs one checkpoint format; each model type's own backend is in
+`hivla.models.<type>.modeling_<type>`. A backend maps a dict of already-preprocessed inputs to a dict
 of raw outputs. Heavy dependencies are imported in `load()`, and a missing one
 raises an `ImportError` naming the extra to install.
 
@@ -706,7 +771,7 @@ raises an `ImportError` naming the extra to install.
 | `warmup()` | One dummy forward pass after `load()`. No-op by default |
 | `unload()` | Release resources. No-op by default |
 
-### Built-in backends (generic family)
+### Built-in backends (generic model type)
 
 | `model.backend` | Class | Extra | Arguments taken from the spec |
 |---|---|---|---|
@@ -721,7 +786,7 @@ it calls `infer_backend(checkpoint)`, which returns `tensorrt` for
 `.engine` / `.plan`, `onnx` for `.onnx`, `echo` when there is no checkpoint, and
 `torch` otherwise. For a directory, the file extensions inside it decide.
 
-`GenericFamily` passes only `checkpoint`, `action_dim`, `action_horizon`, `device`
+`GenericAdapter` passes only `checkpoint`, `action_dim`, `action_horizon`, `device`
 and `precision` to `build_backend`. So `backend: remote` cannot be configured
 from YAML (it needs an `endpoint`), and `TorchBackend`'s `module_factory` is not
 reachable from YAML either. Construct those backends in Python and wrap them in a

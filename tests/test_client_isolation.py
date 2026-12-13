@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 
-HEAVY = ("hivla.runtimes", "hivla.families", "hivla.serving.engine", "hivla.core.spec",
+HEAVY = ("hivla.runtimes", "hivla.models", "hivla.serving.engine", "hivla.core.spec",
          "pydantic", "torch", "fastapi", "yaml")
 
 

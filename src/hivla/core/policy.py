@@ -26,6 +26,16 @@ from hivla.runtimes.base import ModelBackend
 from hivla.core.transforms import DataTransformFn, compose
 
 
+class ChunkError(ValueError):
+    """The model ran but its action chunk breaks hiRobot's ``ActionChunk`` rules.
+
+    Raised by :meth:`VlaPolicy.infer` after the backend (a NaN, a wrong shape or
+    horizon), so it is the model's or the config's fault, not the caller's
+    observation. A ``ValueError`` so code that catches those still does; the
+    server reports it as ``MODEL_OUTPUT_INVALID``.
+    """
+
+
 class VlaPolicy:
     """Preprocess → backend → postprocess, producing an action chunk.
 
@@ -123,6 +133,9 @@ class VlaPolicy:
           continuous-window contract GR00T enforces).
         * ``joint_names`` is only for the non-joint modes, needs
           ``joint_targets`` and names each of its columns once.
+        * Every float array (the per-step ones and ``kp`` / ``kd``) is finite:
+          no NaN or inf. Joint limits are not checked here; hiRobot's
+          ``SafetyGate`` knows them.
         * ``parts`` (part name -> chunk, may nest): with it, every other
           field but ``extra`` stays empty, and every part has the same horizon.
 
@@ -134,17 +147,17 @@ class VlaPolicy:
         if parts:
             used = [k for k in CHUNK_FIELDS if k not in ("parts", "extra") and _is_set(chunk.get(k))]
             if used:
-                raise ValueError(f"{label} has parts, so it takes no other command fields; got {used}")
+                raise ChunkError(f"{label} has parts, so it takes no other command fields; got {used}")
             horizons = {name: self._validate_chunk(sub, f"{label}.parts[{name!r}]")
                         for name, sub in parts.items()}
             if len(set(horizons.values())) > 1:
-                raise ValueError(f"{label}: part chunks have different horizons: {horizons}")
+                raise ChunkError(f"{label}: part chunks have different horizons: {horizons}")
             return next(iter(horizons.values()))
 
         mode = chunk.get("mode")
         mode = getattr(mode, "value", mode)
         if mode is not None and mode not in CONTROL_MODES:
-            raise ValueError(f"{label} mode must be one of {CONTROL_MODES}, got {mode!r}")
+            raise ChunkError(f"{label} mode must be one of {CONTROL_MODES}, got {mode!r}")
 
         steps: Dict[str, int] = {}
 
@@ -152,10 +165,11 @@ class VlaPolicy:
             arr = np.asarray(val)
             want = "(horizon" + "".join(f", {t if t else 'n'}" for t in tail) + ")"
             if arr.ndim != 1 + len(tail) or any(t and arr.shape[1 + i] != t for i, t in enumerate(tail)):
-                raise ValueError(f"{label} {name} must be {1 + len(tail)}-D {want} with a leading "
+                raise ChunkError(f"{label} {name} must be {1 + len(tail)}-D {want} with a leading "
                                  f"horizon axis; "
                                  f"got shape {arr.shape}")
             self._check_horizon(f"{label} {name}", arr)
+            _check_finite(f"{label} {name}", arr)
             steps[name] = arr.shape[0]
             return arr
 
@@ -170,30 +184,39 @@ class VlaPolicy:
             if chunk.get(key) is not None:
                 chunk[key] = np.asarray(chunk[key])
                 if chunk[key].ndim != 1:
-                    raise ValueError(f"{label} {key} is one gain per joint, shared by every step "
+                    raise ChunkError(f"{label} {key} is one gain per joint, shared by every step "
                                      f"(1-D); got shape {chunk[key].shape}")
+                _check_finite(f"{label} {key}", chunk[key])
         if len(set(steps.values())) > 1:
-            raise ValueError(f"{label} arrays have different horizons: {steps}")
+            raise ChunkError(f"{label} arrays have different horizons: {steps}")
 
         names = chunk.get("joint_names")
         if names is not None:
             if mode in JOINT_MODES:
-                raise ValueError(f"{label} joint_names is for the non-joint modes; {mode!r} takes "
+                raise ChunkError(f"{label} joint_names is for the non-joint modes; {mode!r} takes "
                                  "one joint_targets column per joint")
             jt = chunk.get("joint_targets")
             if jt is None:
-                raise ValueError(f"{label} joint_names needs joint_targets")
+                raise ChunkError(f"{label} joint_names needs joint_targets")
             if len(names) != jt.shape[1] or len(set(names)) != len(names):
-                raise ValueError(f"{label} joint_names must name each of the {jt.shape[1]} "
+                raise ChunkError(f"{label} joint_names must name each of the {jt.shape[1]} "
                                  f"joint_targets columns once; got {list(names)}")
         return next(iter(steps.values()), 0)
 
     def _check_horizon(self, label: str, arr: np.ndarray) -> None:
         if self._action_horizon is not None and arr.shape[0] != self._action_horizon:
-            raise ValueError(
+            raise ChunkError(
                 f"{label} horizon {arr.shape[0]} != declared action_horizon "
                 f"{self._action_horizon}"
             )
+
+
+def _check_finite(label: str, arr: np.ndarray) -> None:
+    """Refuse NaN / inf in a chunk array: JSON cannot carry them and a robot must not get them."""
+    if arr.dtype.kind in "fc" and not np.all(np.isfinite(arr)):
+        bad = np.argwhere(~np.isfinite(arr))
+        raise ChunkError(f"{label} has {len(bad)} non-finite value(s) (NaN / inf), "
+                         f"first at index {tuple(int(i) for i in bad[0])}")
 
 
 def _is_set(value: Any) -> bool:

@@ -1,19 +1,23 @@
-"""hivla.bench: the hiBench policy, end to end on hiBench's dependency-free ``reach`` suite.
+"""examples/benchmark/hibench_policy.py: the hiBench policy, end to end on hiBench's ``reach`` suite.
 
-The model side is a real ``hivla serve`` app (uvicorn on a free port) whose
-backend steers the reach arm toward the goal in ``Observation.extra["goal"]``;
-the bench side is hiBench's runner with ``--policy hivla``. Skipped without
-hiBench (it is not on PyPI); ``test_robot.py`` checks that ``import hivla``
-does not load ``hivla.bench``.
+The policy is glue outside the ``hivla`` package, so the tests load it from its
+file the way hiBench's ``--policy path.py:Class`` does. The model side is a
+real ``hivla serve`` app (uvicorn on a free port) whose backend steers the
+reach arm toward the goal in ``Observation.extra["goal"]``; the bench side is
+hiBench's runner. Skipped without hiBench (it is not on PyPI);
+``test_no_hibench.py`` checks that the ``hivla`` package never imports hiBench.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import socket
+import sys
 import threading
 import time
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -24,6 +28,22 @@ pytest.importorskip("uvicorn")
 pytest.importorskip("httpx")
 
 from hivla.runtimes.base import ModelBackend
+
+POLICY_FILE = Path(__file__).resolve().parents[1] / "examples" / "benchmark" / "hibench_policy.py"
+
+
+def _load_policy_module():
+    name = "_hivla_example_hibench_policy"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, POLICY_FILE)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+HiVlaPolicy = _load_policy_module().HiVlaPolicy
 
 
 class _ReachBackend(ModelBackend):
@@ -94,17 +114,18 @@ def _run(policy, **kwargs):
     return run_benchmark(ReachBenchmark(), policy, **kwargs)
 
 
-def test_entry_point_resolves():
-    from hibench.registry import get_policy
+def test_policy_is_a_hibench_policy_named_hivla():
+    from hibench import make_benchmark, run_spec
+    from hibench.policy import Policy
 
-    from hivla.bench import HiVlaPolicy
-
-    assert get_policy("hivla") is HiVlaPolicy
+    assert issubclass(HiVlaPolicy, Policy)
+    assert HiVlaPolicy.name == "hivla"
+    # The run identity names the policy, not the file it was loaded from.
+    spec = run_spec(make_benchmark("reach", trials=1), HiVlaPolicy(model="m", endpoint="http://x:1"))
+    assert "hibench_policy.py" not in json.dumps(spec, default=str)
 
 
 def test_missing_endpoint_is_a_clear_error():
-    from hivla.bench import HiVlaPolicy
-
     with pytest.raises(ValueError, match="endpoint"):
         HiVlaPolicy(model="m").setup()
     with pytest.raises(ValueError, match="http"):
@@ -113,12 +134,10 @@ def test_missing_endpoint_is_a_clear_error():
 
 @pytest.mark.parametrize("scheme", ["http", "ws"])
 def test_reach_end_to_end(serve, scheme):
-    from hibench.registry import make_policy
-
     endpoint = serve(_ReachBackend())
     if scheme == "ws":
         endpoint = endpoint.replace("http://", "ws://")
-    policy = make_policy("hivla", model="reach-test", endpoint=endpoint)
+    policy = HiVlaPolicy(model="reach-test", endpoint=endpoint)
     summary = _run(policy, trials=2)
     records = summary.episodes
     assert len(records) == 6  # 3 tasks x 2 trials
@@ -132,8 +151,6 @@ def test_no_step_limit_runs_until_done(serve):
 
     from hibench.benchmarks.reach import ReachRobot
 
-    from hivla.bench import HiVlaPolicy
-
     policy = HiVlaPolicy(model="reach-test", endpoint=serve(_ReachBackend(horizon=2)))
     policy.setup()
     robot = ReachRobot(np.array([0.5, -0.5, 0.2]), "reach")
@@ -146,10 +163,8 @@ def test_no_step_limit_runs_until_done(serve):
 
 
 def test_model_done_goes_to_self_report(serve):
-    from hibench.registry import make_policy
-
     # Says done on the first chunk, a 1-step chunk: the arm is still far from the goal.
-    policy = make_policy("hivla", model="reach-test",
+    policy = HiVlaPolicy(model="reach-test",
                          endpoint=serve(_ReachBackend(horizon=1, done_after=1)))
     summary = _run(policy, trials=1, task_ids=[1])
     (record,) = summary.episodes
@@ -160,8 +175,6 @@ def test_model_done_goes_to_self_report(serve):
 
 def test_endpoint_timeout_wire_are_location_model_is_identity(serve):
     from hibench import SuiteResult, make_benchmark, run_benchmark, run_spec
-
-    from hivla.bench import HiVlaPolicy
 
     bench = make_benchmark("reach", trials=1)
     a_url, b_url = serve(_ReachBackend()), serve(_ReachBackend())
@@ -182,8 +195,6 @@ def test_endpoint_timeout_wire_are_location_model_is_identity(serve):
 
 
 def test_no_model_option_warns_that_runs_will_pool(serve):
-    from hivla.bench import HiVlaPolicy
-
     policy = HiVlaPolicy(endpoint=serve(_ReachBackend()))
     with pytest.warns(UserWarning, match="model=NAME"):
         policy.setup()
@@ -191,8 +202,6 @@ def test_no_model_option_warns_that_runs_will_pool(serve):
 
 
 def test_model_mismatch_with_metadata_warns_but_runs(serve):
-    from hivla.bench import HiVlaPolicy
-
     policy = HiVlaPolicy(model="pi05", endpoint=serve(_ReachBackend(), name="gr00t"))
     with pytest.warns(UserWarning, match="serves 'gr00t'"):
         summary = _run(policy, trials=1, task_ids=[0])
@@ -206,15 +215,11 @@ def test_model_mismatch_with_metadata_warns_but_runs(serve):
 
 @pytest.mark.parametrize("key", ["api_key", "api-key", "API_KEY"])
 def test_api_key_option_is_refused(key):
-    from hibench.registry import make_policy
-
     with pytest.raises(ValueError, match="HIVLA_API_KEY"):
-        make_policy("hivla", model="m", endpoint="http://x:1", **{key: "secret"})
+        HiVlaPolicy(model="m", endpoint="http://x:1", **{key: "secret"})
 
 
 def test_api_key_comes_from_the_environment_and_is_not_recorded(serve, monkeypatch, tmp_path):
-    from hivla.bench import HiVlaPolicy
-
     endpoint = serve(_ReachBackend(), api_key="s3cret-key")
     monkeypatch.delenv("HIVLA_API_KEY", raising=False)
     policy = HiVlaPolicy(model="reach-test", endpoint=endpoint)

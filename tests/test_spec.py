@@ -8,21 +8,37 @@ import numpy as np
 import pytest
 
 from hivla.core.spec import ModelSpec
+from conftest import example
 
 
 def test_from_config_nested():
     spec = ModelSpec.from_config({
-        "model": {"name": "m", "family": "gr00t", "backend": "auto", "action_horizon": 16},
+        "model": {"name": "m", "type": "gr00t", "backend": "auto", "action_horizon": 16},
         "runtime": {"device": "cpu", "max_batch_size": 4, "cache": True},
         "policy": {"action_dim": 7, "control_mode": "pd", "cameras": ["head"]},
         "server": {"transport": "websocket", "port": 9000},
     })
-    assert spec.family == "gr00t"
+    assert spec.type == "gr00t"
     assert spec.backend == "auto"
     assert spec.max_batch_size == 4
     assert spec.cache is True
     assert spec.control_mode == "pd"
     assert spec.transport == "websocket"
+
+
+def test_old_family_key_is_refused_with_the_new_name():
+    with pytest.raises(ValueError, match="'model.family' was renamed to 'model.type'"):
+        ModelSpec.from_config({"model": {"family": "openpi"}})
+    with pytest.raises(ValueError, match="'family' was renamed to 'type'"):
+        ModelSpec(family="openpi")
+
+
+def test_metadata_reports_model_type():
+    from hivla.protocol import PROTOCOL_VERSION
+
+    meta = ModelSpec(type="gr00t").metadata()
+    assert meta["model_type"] == "gr00t" and "family" not in meta
+    assert meta["protocol_version"] == PROTOCOL_VERSION == 4
 
 
 def test_from_config_flat_overrides_sections():
@@ -79,8 +95,8 @@ def test_n_action_steps_out_of_range_rejected(n):
         ModelSpec.from_config({"model": {"action_horizon": 10, "n_action_steps": n}})
 
 
-@pytest.mark.parametrize("path, n", [("gr00t_n1d6_gr1", 8),
-                                      ("openpi_pi05_libero", 5)])
+@pytest.mark.parametrize("path, n", [(example("gr00t/n1d6_gr1.yaml"), 8),
+                                      (example("openpi/pi05_libero.yaml"), 5)])
 def test_shipped_configs_set_n_action_steps(path, n, monkeypatch):
     from hivla import load_config
 

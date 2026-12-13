@@ -5,6 +5,97 @@ User-facing changes in each hiVLA release, newest first. The format follows
 release may change the API or the wire format incompatibly; such changes are
 listed under "Removed" or "Changed" and marked **breaking**.
 
+## [0.0.6] - 2026-12-13
+
+"Model family" is now "model type", laid out like transformers, and the
+serving configs moved out of the package into `examples/`. Old configs, imports
+and CLI flags stop working; the list below says what to change. New:
+`hivla setup`, which checks and installs what a config needs, and `hivla route`
+for stateful models.
+
+### Added
+
+- `hivla setup CONFIG`: checks what a config needs in this environment (Python,
+  hiVLA's extras, the model type's packages, GPU / CUDA / torch, the
+  environment variables the config reads, weights), pip-installs the missing
+  extras after asking, and prints how to get the rest. `--check`, `--dry-run`,
+  `--yes`, `--json` (the setup report the hi* repositories share, schema 1),
+  `--smoke` (load the model and run one inference), `--download-weights`
+  (Hugging Face weights only), `--env` (set up another environment) and
+  `--robot` (also run `hirobot setup`, which needs hiRobot 0.0.16 or later).
+  Exits 0 ready, 1 something missing, 2 bad arguments or a config that does not
+  load. Configs can carry a `setup:` section read only by this command.
+- `hivla setup CONFIG --install-env [--prefix DIR] [--ref REF]`: builds a new
+  uv environment for the config's model type, with the model's upstream code
+  cloned at a pinned commit (openpi, gr00t, lerobot and xpolicylab have one;
+  starvla and rlinf need `--ref`), installs hiVLA there and checks the config
+  in it. The default prefix is `$HIVLA_HOME/envs/<type>`.
+- `hivla route` serves stateful models: it answers `/metadata` (every
+  backend's must match at startup, waiting up to the new
+  `router.startup_timeout`), `/reset`, `/observe` and `/ws`. A stateful
+  session keeps the backend its `/reset` got, so with at least as many
+  backends as parallel episodes no two episodes share one. Each `/ws`
+  connection is pinned to one backend.
+- External model types: a package declares a `hivla.models` entry point
+  (`my_model = "my_pkg.hivla_model:MyAdapter"`), or a config names the adapter
+  by path (`type: my_pkg.hivla_model:MyAdapter`). Built-in types are listed in
+  `hivla.models.auto.MODELS` and imported only when used.
+- The server refuses an action chunk with NaN or inf in any float array,
+  naming the field and the first bad index.
+- Error code `MODEL_OUTPUT_INVALID` for a chunk that fails the server's check:
+  `predict_actions` returns it (with `--config` and `--endpoint`), `/act`
+  answers 500 with `{"detail": {"code", "message"}}`, and a `/ws` `error`
+  carries `code`. Such a chunk was `INVALID_INPUT` in MCP before, as if the
+  observation were wrong. In Python it is `hivla.core.policy.ChunkError`, a
+  `ValueError`.
+- `examples/benchmark/hibench_libero.sh` starts `hivla serve` with π₀.₅-LIBERO
+  and runs hiBench's LIBERO against it.
+
+### Changed
+
+- **breaking** Config key `model.family` is now `model.type` (same values:
+  `generic`, `openpi`, ...). A config that still has `family` fails to load with
+  a message naming the new key.
+- **breaking** `--config` takes a path only. The package no longer ships YAML;
+  the configs that were built in are in the repository's `examples/`, one per
+  checkpoint under its type (`examples/openpi/pi05_libero.yaml`,
+  `examples/gr00t/n1d6_gr1.yaml`, ...), plus `echo.yaml`, `generic.yaml` and
+  `router.yaml`. A bare name such as `--config openpi_pi05_libero` fails with a
+  pointer to `examples/`. The source distribution includes `examples/`; the
+  wheel does not.
+- **breaking** The hiBench policy is a file in the repository instead of a
+  module: `examples/benchmark/hibench_policy.py` (`HiVlaPolicy`). Load it with
+  `hibench run ... --policy <hiVLA checkout>/examples/benchmark/hibench_policy.py:HiVlaPolicy`,
+  which needs a hiBench that loads policies by path. The policy's name in the
+  run's identity is still `hivla`, so earlier runs still pool and resume.
+- **breaking** Python package `hivla.families` is now `hivla.models`, one
+  directory per type (`hivla.models.openpi.modeling_openpi`). Renamed:
+  `FamilyAdapter` → `ModelAdapter`, `NativeFamily` → `NativeAdapter`,
+  `<X>Family` → `<X>Adapter`, `available_families` → `available_models`,
+  `register_family` → `register_model`, `ModelSpec.family` → `ModelSpec.type`.
+- **breaking** Wire protocol 4: `/metadata` and the MCP `describe_model` tool
+  report `model_type` instead of `family`. `n_action_steps`, `observe` and the
+  `/act` request and reply are unchanged; `hivla.client` accepts servers of any
+  protocol version.
+- **breaking** A model type's `native_kwargs` are checked against its config
+  class (`models/<type>/configuration_<type>.py`, e.g. `OpenpiConfig`). An
+  unknown key, which was ignored before, now fails with the closest known key;
+  a missing required key or a value of the wrong type fails too. `hivla inspect`
+  reports these under `problems` without loading weights and exits 1 when there
+  are any.
+- `hivla route` checks `api_key` on `/reset`, `/observe` and `/ws` as well as
+  `/act`.
+- Docs: the per-model guides moved from `docs/families/` to `docs/models/`
+  (site: `/models/`), and the README gallery images from `assets/families/` to
+  `assets/models/`. Old links to `docs/families/...` break.
+
+### Removed
+
+- **breaking** The `hivla.bench` module and its `hibench.policies` entry point:
+  `hibench run ... --policy hivla` no longer finds the policy. Use the file path
+  above.
+- **breaking** `hivla configs` (there are no built-in configs to list).
+
 ## [0.0.5] - 2026-12-12
 
 A hiBench policy, so hiBench can evaluate a model served by hiVLA from its own
@@ -177,6 +268,7 @@ action chunk; everything model-specific runs on the server.
   hiRobot's MuJoCo G1. No XPolicyLab policy with real weights has been served
   yet.
 
+[0.0.6]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.2...v0.0.3
