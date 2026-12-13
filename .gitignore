@@ -76,10 +76,10 @@ memory/
 !.claude/rules/
 !.claude/agents/
 
-# Docs site (Jekyll, docs/): local gems and build output
-docs/_site/
-docs/vendor/
-docs/.bundle/
+# Docs site (Jekyll, .github/docs-site/ builds docs/): local gems and build output
+.github/docs-site/_site/
+.github/docs-site/vendor/
+.github/docs-site/.bundle/
 docs/.jekyll-cache/
 docs/.jekyll-metadata
 

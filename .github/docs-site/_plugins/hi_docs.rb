@@ -213,3 +213,10 @@ Jekyll::Hooks.register :pages, :post_convert do |page|
     "#{m[1]}#{HiDocs.rewrite(site, page, m[3], by_path)}#{m[4]}"
   end
 end
+
+# The site's _includes/ sits next to this plugin (.github/docs-site/), not in docs/ (the source),
+# and Jekyll only looks for includes in the source, so it is added here: after the source's own,
+# before the theme's, so components/site_nav.html still overrides the theme's.
+Jekyll::Hooks.register :site, :after_init do |site|
+  site.includes_load_paths.insert(1, File.expand_path("../_includes", __dir__))
+end
