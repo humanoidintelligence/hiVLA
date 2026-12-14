@@ -87,7 +87,9 @@ hiVLA/
 │       ├── generic/         # hiVLA loads the checkpoint through a runtime
 │       ├── openpi/          # modeling_openpi.py: its adapter and backend
 │       ├── lerobot/, gr00t/, starvla/, xpolicylab/, rlinf/
-│       └── pokebot/         # Pokebot's cloud RoboAPI over HTTP
+│       ├── pokebot/         # Pokebot's cloud RoboAPI over HTTP
+│       ├── showharness/     # Show-Harness VLMs through a vLLM server
+│       └── pear/            # PEAR through a vLLM server
 ├── examples/                # serving configs to copy (not in the wheel; --config takes a path)
 │   ├── echo.yaml, generic.yaml, router.yaml
 │   ├── <type>/<checkpoint>.yaml   # e.g. openpi/pi05_libero.yaml, gr00t/n1d6_gr1.yaml

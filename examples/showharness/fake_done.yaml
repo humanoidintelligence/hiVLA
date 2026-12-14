@@ -1,0 +1,41 @@
+# Show-Harness against a fake vLLM server: no GPU, no model download. For
+# testing a client's handling of the task-done flag (docs/api.md, "Task done").
+#
+#   python examples/showharness/fake_vllm.py --port 8001 &    # MV_FWD, MV_FWD, DONE
+#   hivla serve --config examples/showharness/fake_done.yaml
+#
+# Chunks 1 and 2 move the end effector +2 cm in x each. Chunk 3 holds the pose
+# and carries extra.done = true. Every chunk has 4 steps (action_horizon =
+# hold_steps), mode cartesian, ee_targets and gripper both keyed "eef", and
+# extra.token names the token. Restart fake_vllm.py before each run: it holds
+# the script position.
+# The real-model version of this file is qwen3_5_2b.yaml.
+
+model:
+  name: showharness-fake-done
+  type: showharness
+  action_horizon: 4        # = hold_steps
+  n_action_steps: 4
+native_kwargs:
+  base_url: http://127.0.0.1:8001/v1
+  model: fake              # fake_vllm.py ignores the model name
+  ee: eef
+  agentview: agentview
+  wrist: wrist
+  step_m: 0.02
+  hold_steps: 4
+  image_size: 256
+  timeout: 10
+runtime:
+  device: cpu
+  max_batch_size: 1
+  cache: false             # the move history is per episode
+  warmup: false
+policy:
+  action_dim: 7
+  control_mode: cartesian
+  cameras: [agentview, wrist]
+server:
+  transport: http
+  host: 127.0.0.1
+  port: 8021

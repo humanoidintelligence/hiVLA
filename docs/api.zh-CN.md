@@ -180,9 +180,14 @@ client = VlaWsClient("http://localhost:8000")
 | `gripper` | `{name: array (horizon,)}` |
 | `base_velocity`, `base_target` | 数组 `(horizon, 3)` |
 | `latent` | 数组 `(horizon, D)` |
-| `extra` | `{key: array, scalar or nested dict}` |
+| `extra` | `{key: array, scalar or nested dict}`；`extra.done` 是下面说的任务完成标记 |
 | `parts` | `{part: chunk}`，机器人 assembly 的每个部件一个 chunk，可以嵌套；带 `parts` 的 chunk 不再带其他命令字段 |
 | `server_timings_ms` | 只在请求了 timings 时出现 |
+
+**任务完成**（`extra.done`）。能判断任务已经完成的模型（比如 Show-Harness 的 `DONE`）在最后一个 chunk 上把
+`extra.done` 设为布尔值 `true`。不设或为 `false` 表示还没完成。客户端照常执行这个 chunk，只执行到执行窗口为止
+（`min(n_action_steps, horizon)`），之后不再请求 chunk，预取的请求也不发。机器人自己报的 `success` / `done` 优先。
+带 done 的 chunk 可以一步都没有。`hivla.robot.run_episode` 遇到它会停下，`stopped_by="model_done"`。
 
 服务端在发送 chunk 之前会检查它：`mode` 是已知的；每步数组的第一维（horizon）一致（设了 `action_horizon`
 时要等于它）；符合 `joint_names` 的规则；每一层都符合 `parts` 的规则；所有浮点数组（含 `kp`、`kd`）里没有 NaN 或 inf。不通过的 chunk 在服务端抛出

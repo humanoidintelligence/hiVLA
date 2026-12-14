@@ -18,6 +18,8 @@
 | `xpolicylab` | 任意 XPolicyLab policy（`ModelTemplate` 接口） | [XPolicyLab/XPolicyLab](https://github.com/XPolicyLab/XPolicyLab) | [`xpolicylab/demo_g1.yaml`](../../examples/xpolicylab/demo_g1.yaml) | 是 | `demo_policy` 在 MuJoCo G1 上 | [xpolicylab.zh-CN.md](xpolicylab.zh-CN.md) |
 | `rlinf` | RLinf 用 PyTorch 重新实现的 π₀ / π₀.₅ | [RLinf/RLinf](https://github.com/RLinf/RLinf) | [`rlinf/pi05_libero.yaml`](../../examples/rlinf/pi05_libero.yaml) | 否 | Pi05-LIBERO-SFT 跑过 LIBERO spatial | [rlinf.zh-CN.md](rlinf.zh-CN.md) |
 | `pokebot` | Pokebot 云端模型 `poke-aurora`，经 RoboAPI 调用（HTTP，本地无权重） | [RoboAPI 文档](https://developers.pokebot.com/docs/roboapi/latest) | [`pokebot/aurora.yaml`](../../examples/pokebot/aurora.yaml) | 是 | 真实请求一轮：1.7 s 返回 (40, 8) 位姿 | [pokebot.zh-CN.md](pokebot.zh-CN.md) |
+| `showharness` | Show-Harness 的 LoRA VLM（Qwen3.5 0.8B–9B、Gemma4-E4B），每步一个动作 token，经 vLLM 服务调用 | [showlab/Show-Harness](https://github.com/showlab/Show-Harness) | [`showharness/qwen3_5_2b.yaml`](../../examples/showharness/qwen3_5_2b.yaml) | 是 | 只对假服务跑过离线测试 | [showharness.zh-CN.md](showharness.zh-CN.md) |
+| `pear` | PEAR 的 Qwen3.8-27B：每轮对话给一次末端位姿变化，经 vLLM 服务调用 | [mit-han-lab/pear](https://github.com/mit-han-lab/pear) | [`pear/qwen3_8_27b_libero.yaml`](../../examples/pear/qwen3_8_27b_libero.yaml) | 是 | 只对假服务跑过离线测试 | [pear.zh-CN.md](pear.zh-CN.md) |
 
 **有状态**的模型类型在请求之间保留状态（观测窗口、policy 自己的缓冲）。服务端对它们一次只服务一个会话，并在
 `/metadata` 里报告 `stateful: true`；见[架构](../architecture.zh-CN.md)和

@@ -4,6 +4,25 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。0.1.0 之前任何版本都可能有不兼容的接口或线协议改动，
 这类改动列在"移除"或"变更"下，并标 **不兼容**。
 
+## [0.0.7] - 2026-12-14
+
+### 新增
+
+- `showharness` 模型类型：调用跑着 Show-Harness LoRA VLM（`showlab/Show-Harness-VLMs`）的 vLLM 服务。每次发俯视图和腕部图，
+  用 Show-Harness 的 v3 prompt，把模型回答的一个 token 换成末端绝对目标位姿（`cartesian`）。`DONE` 会设 `extra.done`。
+  示例 `examples/showharness/qwen3_5_2b.yaml`，指南 `docs/models/showharness.zh-CN.md`。`agentview_rotate` / `wrist_rotate`
+  （0 或 180）先把图像转一下；用 hiBench 的 LIBERO driver 时设 `wrist_rotate: 180`。`examples/showharness/fake_done.yaml`
+  配 `examples/showharness/fake_vllm.py` 不用 GPU 就能代替模型，用来测客户端怎么处理 `extra.done`。
+- `pear` 模型类型：调用跑着 PEAR `mit-han-lab/Qwen3.8-27B-PEAR` 的 vLLM 服务。每个 episode 一段对话：每轮按 PEAR 的
+  LIBERO family 发位姿（base 坐标系，cm / rad）和图像，把回答里的位姿变化换成末端绝对目标位姿（`cartesian`），重复
+  `hold_steps` 行。示例 `examples/pear/qwen3_8_27b_libero.yaml`，指南 `docs/models/pear.zh-CN.md`。
+- `docs/api.zh-CN.md` 写明 chunk 上的 `extra.done` 是模型的任务完成标记：客户端执行完这个 chunk 的窗口后不再请求。
+- README 模型墙加了 Show-Harness 和 PEAR。
+
+### 变更
+
+- 文档站的构建文件（Jekyll 配置、插件、includes、样式、Gemfile）从 `docs/` 移到 `.github/docs-site/`，`docs/` 只放页面。
+
 ## [0.0.6] - 2026-12-13
 
 "模型系列"（family）改叫"模型类型"（model type），目录照 transformers 排；部署配置移出包，放到 `examples/`。
@@ -173,6 +192,7 @@
   LeRobot ACT ALOHA 在 HTTP 和 WebSocket 上的动作形状；XPolicyLab `demo_policy` 在 hiRobot 的 MuJoCo G1 上。
   还没有部署过带真实权重的 XPolicyLab policy。
 
+[0.0.7]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.3...v0.0.4

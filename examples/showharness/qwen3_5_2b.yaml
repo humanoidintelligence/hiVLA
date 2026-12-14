@@ -1,0 +1,67 @@
+# Show-Harness: Qwen3.5-2B with the Show-Harness LoRA (showlab/Show-Harness-VLMs,
+# qwen3_5_2b), served by vLLM; hiVLA is the client. The model answers one token
+# per call (MV_FWD/BACK/LEFT/RIGHT/UP/DOWN, GRASP, RELEASE, DONE); this backend
+# turns it into an absolute end-effector target. See docs/models/showharness.md.
+#
+# 1. Serve the adapter (Show-Harness's scripts/serve_vlm.sh does the same):
+#
+#   hf download showlab/Show-Harness-VLMs --include 'qwen3_5_2b/*' --local-dir cache/showharness
+#   vllm serve Qwen/Qwen3.5-2B --dtype bfloat16 --max-model-len 8192 --port 8001 \
+#     --override-generation-config '{"temperature": 0, "top_p": 1.0, "top_k": -1}' \
+#     --trust-remote-code --chat-template <Show-Harness>/models/chat_templates/qwen3_5_nothink.jinja \
+#     --enable-lora --max-lora-rank 64 \
+#     --lora-modules qwen3_5_2b_showharness_ft=cache/showharness/qwen3_5_2b
+#
+# 2. hivla serve --config examples/showharness/qwen3_5_2b.yaml
+#
+# I/O:
+#   ee_poses[eef] (7,) [x, y, z, qx, qy, qz, qw] in the robot base frame
+#   images.agentview, images.wrist  HxWx3 RGB (letterboxed to 256x256)
+#   instruction   non-empty
+#   -> ee_targets[eef] (4, 7) the target held 4 rows, gripper[eef] (4,) in [0, 1],
+#      mode cartesian; extra.token is the model's token, extra.done on DONE
+#
+# The robot must take cartesian (absolute pose) actions.
+
+model:
+  name: showharness-qwen3_5_2b
+  type: showharness
+  action_horizon: 4        # = hold_steps
+  n_action_steps: 4
+
+native_kwargs:
+  base_url: http://127.0.0.1:8001/v1
+  model: qwen3_5_2b_showharness_ft   # the --lora-modules name
+  ee: eef
+  agentview: agentview
+  wrist: wrist
+  step_m: 0.02             # Show-Harness's default; its Franka config uses 0.021
+  hold_steps: 4            # Show-Harness's Franka controller re-sends a setpoint 4 x 0.05 s
+  image_size: 256
+  timeout: 30
+
+runtime:
+  device: cpu
+  max_batch_size: 1
+  cache: false             # the move history is per episode
+  warmup: false
+
+policy:
+  action_dim: 7
+  control_mode: cartesian
+  cameras: [agentview, wrist]
+
+# Read by `hivla setup` only (weights, sources, smoke-test inputs); loading ignores it.
+# The weights are loaded by the vLLM server, not by hiVLA. License: apache-2.0
+# (showlab/Show-Harness-VLMs model card, 2026-12-14).
+setup:
+  smoke:          # --smoke sends one request to the vLLM server at base_url
+    image_size: [256, 256]
+    observation:
+      ee_poses: {eef: [0.5, 0.0, 0.3, 0.0, 0.0, 0.0, 1.0]}
+      instruction: pick up the cup
+
+server:
+  transport: http
+  host: 127.0.0.1
+  port: 8021

@@ -39,6 +39,8 @@ MODELS: Dict[str, str] = {
     "xpolicylab": "hivla.models.xpolicylab.modeling_xpolicylab:XPolicyLabAdapter",
     "rlinf": "hivla.models.rlinf.modeling_rlinf:RlinfAdapter",
     "pokebot": "hivla.models.pokebot.modeling_pokebot:PokebotAdapter",
+    "showharness": "hivla.models.showharness.modeling_showharness:ShowHarnessAdapter",
+    "pear": "hivla.models.pear.modeling_pear:PearAdapter",
 }
 
 #: Entry-point group external packages register model types under.

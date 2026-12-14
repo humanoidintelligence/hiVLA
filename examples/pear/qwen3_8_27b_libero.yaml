@@ -1,0 +1,70 @@
+# PEAR: Qwen3.8-27B-PEAR served by vLLM; hiVLA is the client. Each turn the
+# model reads the end-effector pose (cm / rad, base frame) and two images and
+# answers one pose change; this backend turns it into an absolute target.
+# See docs/models/pear.md.
+#
+# 1. Serve the model (the main settings of PEAR's pear/models/qwen3_5/deploy.yaml,
+#    without its DFlash draft and kernels; 27.4B parameters: BF16 weights alone are
+#    about 55 GB, mit-han-lab/Qwen3.8-27B-PEAR-NVFP4 is smaller):
+#
+#   vllm serve mit-han-lab/Qwen3.8-27B-PEAR --port 8002 --reasoning-parser qwen3 \
+#     --max-model-len 260096 --limit-mm-per-prompt '{"image": 1016}' \
+#     --override-generation-config '{"temperature": 1.0, "top_k": -1, "top_p": 0.95}'
+#
+# 2. hivla serve --config examples/pear/qwen3_8_27b_libero.yaml
+#
+# I/O:
+#   ee_poses[eef] (7,) [x, y, z, qx, qy, qz, qw], gripper[eef] opening in [0, 1]
+#   images.agentview, images.wrist  HxWx3 RGB (LIBERO: rotated 180 degrees, as
+#                                   hiBench's LIBERO driver sends them)
+#   instruction   non-empty
+#   -> ee_targets[eef] (20, 7) the target held 20 rows, gripper[eef] (20,),
+#      mode cartesian; extra.action is the model's action
+#
+# The robot must take cartesian (absolute pose) actions.
+
+model:
+  name: pear-qwen3_8_27b
+  type: pear
+  action_horizon: 20       # = hold_steps
+  n_action_steps: 20
+
+native_kwargs:
+  base_url: http://127.0.0.1:8002/v1
+  model: mit-han-lab/Qwen3.8-27B-PEAR   # --served-model-name, the repo id by default
+  ee: eef
+  cameras: [agentview, wrist]
+  # base_pose: [x, y, z, qx, qy, qz, qw]  # the robot base in the frame of ee_poses.
+  #   hiBench's LIBERO driver reports world-frame poses and no base pose (2026-12-14):
+  #   set this to the scene's robot0_base pose, or the state PEAR reads is off.
+  gripper_span_cm: 8.0     # Panda
+  mirror_sides: true       # LIBERO's images are rotated 180 degrees
+  hold_steps: 20
+  timeout: 600             # a thinking turn can take minutes
+
+runtime:
+  device: cpu
+  max_batch_size: 1
+  cache: false             # one conversation per episode
+  warmup: false
+
+policy:
+  action_dim: 7
+  control_mode: cartesian
+  cameras: [agentview, wrist]
+
+# Read by `hivla setup` only; loading ignores it. The weights are loaded by the
+# vLLM server, not by hiVLA. The PEAR code is Apache-2.0; the model card states no
+# license (2026-12-14): check it yourself before redistributing.
+setup:
+  smoke:          # --smoke sends one request to the vLLM server at base_url
+    image_size: [512, 512]
+    observation:
+      ee_poses: {eef: [0.0, 0.0, 0.3, 1.0, 0.0, 0.0, 0.0]}
+      gripper: {eef: [1.0]}
+      instruction: pick up the bowl
+
+server:
+  transport: http
+  host: 127.0.0.1
+  port: 8022

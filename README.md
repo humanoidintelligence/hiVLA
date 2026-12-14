@@ -14,7 +14,8 @@
 
 <table>
 <tr><td align="center"><a href="docs/models/lerobot.md"><img src="assets/models/lerobot.png" width="120" alt="LeRobot"></a><br><sub>LeRobot</sub></td><td align="center"><a href="docs/models/openpi.md"><img src="assets/models/openpi.png" width="120" alt="openpi"></a><br><sub>openpi</sub></td><td align="center"><a href="docs/models/gr00t.md"><img src="assets/models/gr00t.png" width="120" alt="GR00T"></a><br><sub>GR00T</sub></td><td align="center"><a href="docs/models/starvla.md"><img src="assets/models/starvla.png" width="120" alt="StarVLA"></a><br><sub>StarVLA</sub></td></tr>
-<tr><td align="center"><a href="docs/models/rlinf.md"><img src="assets/models/rlinf.png" width="120" alt="RLinf"></a><br><sub>RLinf</sub></td><td align="center"><a href="docs/models/xpolicylab.md"><img src="assets/models/xpolicylab.png" width="120" alt="XPolicyLab"></a><br><sub>XPolicyLab</sub></td><td align="center"><a href="docs/models/pokebot.md"><img src="assets/models/pokebot.png" width="120" alt="PokeBot"></a><br><sub>PokeBot</sub></td><td align="center"><a href="docs/models/README.md"><img src="assets/models/more.png" width="120" alt="See all →"></a><br><sub>See all →</sub></td></tr>
+<tr><td align="center"><a href="docs/models/rlinf.md"><img src="assets/models/rlinf.png" width="120" alt="RLinf"></a><br><sub>RLinf</sub></td><td align="center"><a href="docs/models/xpolicylab.md"><img src="assets/models/xpolicylab.png" width="120" alt="XPolicyLab"></a><br><sub>XPolicyLab</sub></td><td align="center"><a href="docs/models/pokebot.md"><img src="assets/models/pokebot.png" width="120" alt="PokeBot"></a><br><sub>PokeBot</sub></td><td align="center"><a href="docs/models/showharness.md"><img src="assets/models/showharness.png" width="120" alt="Show-Harness"></a><br><sub>Show-Harness</sub></td></tr>
+<tr><td align="center"><a href="docs/models/pear.md"><img src="assets/models/pear.png" width="120" alt="PEAR"></a><br><sub>PEAR</sub></td><td align="center"><a href="docs/models/README.md"><img src="assets/models/more.png" width="120" alt="See all →"></a><br><sub>See all →</sub></td></tr>
 </table>
 
 <!-- models-gallery:end -->
@@ -102,11 +103,11 @@ model type. Switching models changes only the config file.
 
 ## Supported models, benchmarks and robots
 
-- **Models:** `generic` (torch / ONNX / TensorRT), `lerobot` (ACT), `openpi` (π₀ / π₀.₅ / π₀-FAST), `gr00t` (N1.6 / N1.7), `starvla` (QwenGR00T, QwenOFT, ...), `xpolicylab` (any XPolicyLab policy), `rlinf` (π₀ / π₀.₅), `pokebot` (cloud `poke-aurora`)
+- **Models:** `generic` (torch / ONNX / TensorRT), `lerobot` (ACT), `openpi` (π₀ / π₀.₅ / π₀-FAST), `gr00t` (N1.6 / N1.7), `starvla` (QwenGR00T, QwenOFT, ...), `xpolicylab` (any XPolicyLab policy), `rlinf` (π₀ / π₀.₅), `pokebot` (cloud `poke-aurora`), `showharness` (Show-Harness VLMs via vLLM), `pear` (PEAR's Qwen3.8-27B via vLLM)
 - **Benchmarks:** LIBERO (π₀.₅ 97.05% over 4 suites), RoboCasa GR-1 (GR00T N1.6 5 / 10, QwenGR00T 37 / 50), hiBench suites through [`examples/benchmark/hibench_policy.py`](examples/benchmark/hibench_policy.py) (run on LIBERO)
 - **Robots:** any hiRobot `Robot`: Unitree G1 in MuJoCo, LIBERO's arm and the RoboCasa GR-1 in simulation, dual UR5e (chunk shapes only); no real robot yet
 
-Numbers were measured with hiVLA; `lerobot` and `pokebot` have only chunk-shape or single-request checks and `generic` no recorded run (details per model type in [Models](docs/models/README.md)).
+Numbers were measured with hiVLA; `lerobot` and `pokebot` have only chunk-shape or single-request checks, `showharness` and `pear` only offline tests, and `generic` no recorded run (details per model type in [Models](docs/models/README.md)).
 
 ## Repository structure
 
@@ -143,7 +144,9 @@ hiVLA/
 │       ├── generic/         # hiVLA loads the checkpoint through a runtime
 │       ├── openpi/          # modeling_openpi.py: its adapter and backend
 │       ├── lerobot/, gr00t/, starvla/, xpolicylab/, rlinf/
-│       └── pokebot/         # Pokebot's cloud RoboAPI over HTTP
+│       ├── pokebot/         # Pokebot's cloud RoboAPI over HTTP
+│       ├── showharness/     # Show-Harness VLMs through a vLLM server
+│       └── pear/            # PEAR through a vLLM server
 ├── examples/                # serving configs to copy (not in the wheel; --config takes a path)
 │   ├── echo.yaml, generic.yaml, router.yaml
 │   ├── <type>/<checkpoint>.yaml   # e.g. openpi/pi05_libero.yaml, gr00t/n1d6_gr1.yaml

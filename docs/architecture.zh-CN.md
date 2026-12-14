@@ -73,7 +73,9 @@ hiVLA/
 │       ├── generic/         # hiVLA 经 runtime 加载 checkpoint
 │       ├── openpi/          # modeling_openpi.py：它的 adapter 和后端
 │       ├── lerobot/, gr00t/, starvla/, xpolicylab/, rlinf/
-│       └── pokebot/         # 通过 HTTP 调 Pokebot 云端 RoboAPI
+│       ├── pokebot/         # 通过 HTTP 调 Pokebot 云端 RoboAPI
+│       ├── showharness/     # 经 vLLM 服务调 Show-Harness VLM
+│       └── pear/            # 经 vLLM 服务调 PEAR
 ├── examples/                # 可以照抄的部署配置（不进 wheel；--config 只收路径）
 │   ├── echo.yaml, generic.yaml, router.yaml
 │   ├── <type>/<checkpoint>.yaml   # 如 openpi/pi05_libero.yaml、gr00t/n1d6_gr1.yaml

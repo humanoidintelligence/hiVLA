@@ -14,7 +14,8 @@
 
 <table>
 <tr><td align="center"><a href="docs/models/lerobot.zh-CN.md"><img src="assets/models/lerobot.png" width="120" alt="LeRobot"></a><br><sub>LeRobot</sub></td><td align="center"><a href="docs/models/openpi.zh-CN.md"><img src="assets/models/openpi.png" width="120" alt="openpi"></a><br><sub>openpi</sub></td><td align="center"><a href="docs/models/gr00t.zh-CN.md"><img src="assets/models/gr00t.png" width="120" alt="GR00T"></a><br><sub>GR00T</sub></td><td align="center"><a href="docs/models/starvla.zh-CN.md"><img src="assets/models/starvla.png" width="120" alt="StarVLA"></a><br><sub>StarVLA</sub></td></tr>
-<tr><td align="center"><a href="docs/models/rlinf.zh-CN.md"><img src="assets/models/rlinf.png" width="120" alt="RLinf"></a><br><sub>RLinf</sub></td><td align="center"><a href="docs/models/xpolicylab.zh-CN.md"><img src="assets/models/xpolicylab.png" width="120" alt="XPolicyLab"></a><br><sub>XPolicyLab</sub></td><td align="center"><a href="docs/models/pokebot.zh-CN.md"><img src="assets/models/pokebot.png" width="120" alt="PokeBot"></a><br><sub>PokeBot</sub></td><td align="center"><a href="docs/models/README.zh-CN.md"><img src="assets/models/more.png" width="120" alt="查看全部 →"></a><br><sub>查看全部 →</sub></td></tr>
+<tr><td align="center"><a href="docs/models/rlinf.zh-CN.md"><img src="assets/models/rlinf.png" width="120" alt="RLinf"></a><br><sub>RLinf</sub></td><td align="center"><a href="docs/models/xpolicylab.zh-CN.md"><img src="assets/models/xpolicylab.png" width="120" alt="XPolicyLab"></a><br><sub>XPolicyLab</sub></td><td align="center"><a href="docs/models/pokebot.zh-CN.md"><img src="assets/models/pokebot.png" width="120" alt="PokeBot"></a><br><sub>PokeBot</sub></td><td align="center"><a href="docs/models/showharness.zh-CN.md"><img src="assets/models/showharness.png" width="120" alt="Show-Harness"></a><br><sub>Show-Harness</sub></td></tr>
+<tr><td align="center"><a href="docs/models/pear.zh-CN.md"><img src="assets/models/pear.png" width="120" alt="PEAR"></a><br><sub>PEAR</sub></td><td align="center"><a href="docs/models/README.zh-CN.md"><img src="assets/models/more.png" width="120" alt="查看全部 →"></a><br><sub>查看全部 →</sub></td></tr>
 </table>
 
 <!-- models-gallery:end -->
@@ -89,11 +90,11 @@ hiVLA 通过网络部署视觉-语言-动作（VLA）模型。把它指向一个
 
 ## 支持的模型、基准和机器人
 
-- **模型：**`generic`（torch / ONNX / TensorRT）、`lerobot`（ACT）、`openpi`（π₀ / π₀.₅ / π₀-FAST）、`gr00t`（N1.6 / N1.7）、`starvla`（QwenGR00T、QwenOFT 等）、`xpolicylab`（任意 XPolicyLab 策略）、`rlinf`（π₀ / π₀.₅）、`pokebot`（云端 `poke-aurora`）
+- **模型：**`generic`（torch / ONNX / TensorRT）、`lerobot`（ACT）、`openpi`（π₀ / π₀.₅ / π₀-FAST）、`gr00t`（N1.6 / N1.7）、`starvla`（QwenGR00T、QwenOFT 等）、`xpolicylab`（任意 XPolicyLab 策略）、`rlinf`（π₀ / π₀.₅）、`pokebot`（云端 `poke-aurora`）、`showharness`（经 vLLM 调 Show-Harness VLM）、`pear`（经 vLLM 调 PEAR 的 Qwen3.8-27B）
 - **基准：**LIBERO（π₀.₅ 4 个 suite 平均 97.05%）、RoboCasa GR-1（GR00T N1.6 5 / 10，QwenGR00T 37 / 50）、通过 [`examples/benchmark/hibench_policy.py`](examples/benchmark/hibench_policy.py) 接 hiBench 的 suite（在 LIBERO 上跑过）
 - **机器人：**任意 hiRobot `Robot`：MuJoCo 里的 Unitree G1，仿真里的 LIBERO 机械臂和 RoboCasa GR-1，双臂 UR5e（只查了 chunk 形状）；还没上过真机
 
-数字都是用 hiVLA 测的；`lerobot` 和 `pokebot` 只查过 chunk 形状或单次请求，`generic` 没有记录的运行（各模型类型的情况见[模型](docs/models/README.zh-CN.md)）。
+数字都是用 hiVLA 测的；`lerobot` 和 `pokebot` 只查过 chunk 形状或单次请求，`showharness` 和 `pear` 只有离线测试，`generic` 没有记录的运行（各模型类型的情况见[模型](docs/models/README.zh-CN.md)）。
 
 ## 仓库结构
 
@@ -130,7 +131,9 @@ hiVLA/
 │       ├── generic/         # hiVLA 经 runtime 加载 checkpoint
 │       ├── openpi/          # modeling_openpi.py：它的 adapter 和后端
 │       ├── lerobot/, gr00t/, starvla/, xpolicylab/, rlinf/
-│       └── pokebot/         # 通过 HTTP 调 Pokebot 云端 RoboAPI
+│       ├── pokebot/         # 通过 HTTP 调 Pokebot 云端 RoboAPI
+│       ├── showharness/     # 经 vLLM 服务调 Show-Harness VLM
+│       └── pear/            # 经 vLLM 服务调 PEAR
 ├── examples/                # 可以照抄的部署配置（不进 wheel；--config 只收路径）
 │   ├── echo.yaml, generic.yaml, router.yaml
 │   ├── <type>/<checkpoint>.yaml   # 如 openpi/pi05_libero.yaml、gr00t/n1d6_gr1.yaml

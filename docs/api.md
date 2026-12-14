@@ -212,9 +212,16 @@ the ones that are set are sent:
 | `gripper` | `{name: array (horizon,)}` |
 | `base_velocity`, `base_target` | array `(horizon, 3)` |
 | `latent` | array `(horizon, D)` |
-| `extra` | `{key: array, scalar or nested dict}` |
+| `extra` | `{key: array, scalar or nested dict}`; `extra.done` is the task-done flag below |
 | `parts` | `{part: chunk}`, one chunk per part of a robot assembly, may nest; a chunk with `parts` carries no other command field |
 | `server_timings_ms` | only when timings were requested |
+
+**Task done** (`extra.done`). A model that can tell the task is finished (Show-Harness's
+`DONE`, say) sets `extra.done` to the boolean `true` on its last chunk. Missing or `false`
+means not done. A client runs that chunk like any other, up to its window
+(`min(n_action_steps, horizon)`), and then requests no more chunks, prefetched ones
+included. The robot's own `success` / `done` take precedence. A done chunk may have no steps
+at all. `hivla.robot.run_episode` stops with `stopped_by="model_done"`.
 
 The server checks the chunk before it sends it: a known `mode`, per-step
 arrays with the same leading horizon (equal to `action_horizon` when set),

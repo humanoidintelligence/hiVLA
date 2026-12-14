@@ -11,6 +11,8 @@ type-agnostic machinery (wire codec, batching, caching, transport).
   the model's own package runs the whole pipeline; ``models/<type>/modeling_<type>.py``
   maps the fields.
 * ``pokebot``: Pokebot's cloud RoboAPI model, called over HTTP (no local weights).
+* ``showharness``, ``pear``: clients of a vLLM server running a model that answers in
+  text (no local weights); the answer is parsed into a chunk.
 * :class:`NativeAdapter` (``models/native.py``): an adapter for any package
   whose factory returns an ``obs -> action`` policy.
 

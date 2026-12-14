@@ -5,6 +5,36 @@ User-facing changes in each hiVLA release, newest first. The format follows
 release may change the API or the wire format incompatibly; such changes are
 listed under "Removed" or "Changed" and marked **breaking**.
 
+## [0.0.7] - 2026-12-14
+
+### Added
+
+- `showharness` model type: a client of a vLLM server running a Show-Harness
+  LoRA VLM (`showlab/Show-Harness-VLMs`). Each call sends the overhead and
+  wrist images with Show-Harness's v3 prompt and turns the one-token answer
+  into an absolute end-effector target (`cartesian`). `DONE` sets `extra.done`.
+  Example `examples/showharness/qwen3_5_2b.yaml`, guide
+  `docs/models/showharness.md`. `agentview_rotate` / `wrist_rotate` (0 or
+  180) rotate an image first; with hiBench's LIBERO driver set
+  `wrist_rotate: 180`. `examples/showharness/fake_done.yaml` with
+  `examples/showharness/fake_vllm.py` stands in for the model, with no GPU, to
+  test a client's handling of `extra.done`.
+- `pear` model type: a client of a vLLM server running PEAR's
+  `mit-han-lab/Qwen3.8-27B-PEAR`. One conversation per episode: each turn sends
+  the pose (base frame, cm / rad) and the images as PEAR's LIBERO family does
+  and turns the answer's pose change into an absolute end-effector target
+  (`cartesian`), held `hold_steps` rows. Example
+  `examples/pear/qwen3_8_27b_libero.yaml`, guide `docs/models/pear.md`.
+- `docs/api.md` documents `extra.done` on a chunk as the model's task-done
+  flag: the client runs that chunk's window and asks for no more.
+- README model gallery: Show-Harness and PEAR.
+
+### Changed
+
+- The docs site's build files (Jekyll config, plugin, includes, styles,
+  Gemfile) moved from `docs/` to `.github/docs-site/`; `docs/` holds only the
+  pages.
+
 ## [0.0.6] - 2026-12-13
 
 "Model family" is now "model type", laid out like transformers, and the
@@ -268,6 +298,7 @@ action chunk; everything model-specific runs on the server.
   hiRobot's MuJoCo G1. No XPolicyLab policy with real weights has been served
   yet.
 
+[0.0.7]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiVLA/compare/v0.0.3...v0.0.4

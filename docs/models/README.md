@@ -21,6 +21,8 @@ chunk, what has been verified, and common pitfalls.
 | `xpolicylab` | Any XPolicyLab policy (`ModelTemplate` interface) | [XPolicyLab/XPolicyLab](https://github.com/XPolicyLab/XPolicyLab) | [`xpolicylab/demo_g1.yaml`](../../examples/xpolicylab/demo_g1.yaml) | yes | `demo_policy` on the MuJoCo G1 | [xpolicylab.md](xpolicylab.md) |
 | `rlinf` | π₀ / π₀.₅ in RLinf's PyTorch reimplementation | [RLinf/RLinf](https://github.com/RLinf/RLinf) | [`rlinf/pi05_libero.yaml`](../../examples/rlinf/pi05_libero.yaml) | no | Pi05-LIBERO-SFT ran LIBERO spatial | [rlinf.md](rlinf.md) |
 | `pokebot` | Pokebot's cloud model `poke-aurora` through RoboAPI (HTTP, no local weights) | [RoboAPI docs](https://developers.pokebot.com/docs/roboapi/latest) | [`pokebot/aurora.yaml`](../../examples/pokebot/aurora.yaml) | yes | One real turn: a (40, 8) pose block in 1.7 s | [pokebot.md](pokebot.md) |
+| `showharness` | Show-Harness LoRA VLMs (Qwen3.5 0.8B–9B, Gemma4-E4B), one motion token per step, through a vLLM server | [showlab/Show-Harness](https://github.com/showlab/Show-Harness) | [`showharness/qwen3_5_2b.yaml`](../../examples/showharness/qwen3_5_2b.yaml) | yes | Offline tests against a fake server only | [showharness.md](showharness.md) |
+| `pear` | PEAR's Qwen3.8-27B: one end-effector pose change per chat turn, through a vLLM server | [mit-han-lab/pear](https://github.com/mit-han-lab/pear) | [`pear/qwen3_8_27b_libero.yaml`](../../examples/pear/qwen3_8_27b_libero.yaml) | yes | Offline tests against a fake server only | [pear.md](pear.md) |
 
 **Stateful** model types keep state between requests (an observation window, the
 policy's own buffers). The server serves one session at a time for them and
