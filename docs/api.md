@@ -54,7 +54,7 @@ first use, so `import hivla.client` loads only numpy and `hivla.protocol`
 ## Quick start
 
 ```bash
-pip install -e '.[server,client]'
+pip install "hivla[server,client]"
 hivla inspect --config examples/echo.yaml       # resolve the config, load no weights
 hivla serve   --config examples/echo.yaml       # HTTP + WebSocket on :8000
 ```

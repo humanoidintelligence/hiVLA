@@ -16,7 +16,7 @@ QwenOFT 等）。StarVLA 的 `predict_action` 返回归一化后的动作，把�
 再加上 hiVLA 的服务依赖。锁住 `typing_extensions`，免得它们把环境里的版本升级掉：
 
 ```bash
-pip install -e <hiVLA>"[server,client]" "typing_extensions==4.15.0"
+pip install "hivla[server,client]" "typing_extensions==4.15.0"
 ```
 
 后端还需要 OpenCV（`cv2`），StarVLA 环境里已经有了。

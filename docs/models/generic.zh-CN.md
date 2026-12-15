@@ -13,7 +13,7 @@
 hiVLA 加上对应后端的 extra：
 
 ```bash
-pip install -e ".[server,client,torch]"      # or onnx / tensorrt
+pip install "hivla[server,client,torch]"      # or onnx / tensorrt
 ```
 
 `echo` 后端不需要 extra 也不需要 checkpoint：它返回全零的 chunk，用来试服务端和客户端

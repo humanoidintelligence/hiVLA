@@ -41,7 +41,7 @@ chunk to `action_horizon`.
 ```bash
 conda create -n lerobot python=3.12 -y && conda activate lerobot
 pip install -e <lerobot checkout at v0.6.2>
-pip install -e ".[server,client]"              # hiVLA, from its checkout
+pip install "hivla[server,client]"
 ```
 
 ## Configuration

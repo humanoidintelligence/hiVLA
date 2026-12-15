@@ -153,7 +153,7 @@ hiVLA into that same environment:
 git clone https://github.com/humanoidintelligence/hiVLA.git && cd hiVLA
 conda activate gr00tn1d6                              # your GR00T environment
 pip install flash-attn --no-build-isolation          # the Eagle backbone needs it
-pip install -e ".[server,client]"
+pip install 'hivla[server,client]'
 ```
 
 **2. Download the checkpoint** from Hugging Face. GR00T's VLM backbone is gated,

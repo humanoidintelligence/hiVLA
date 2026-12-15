@@ -16,7 +16,7 @@ RoboAPI 把同一个任务的请求串成一个**会话（session）**，每次�
 只需要 `httpx` 和 Pillow：
 
 ```bash
-pip install -e ".[server,client,vision]"
+pip install "hivla[server,client,vision]"
 export POKEBOT_API_KEY=sk-...    # 在 Developer Console 创建：https://platform.pokebot.com
 ```
 

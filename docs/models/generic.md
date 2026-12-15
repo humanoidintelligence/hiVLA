@@ -16,7 +16,7 @@ results match the original release.
 hiVLA plus the extra for the backend:
 
 ```bash
-pip install -e ".[server,client,torch]"      # or onnx / tensorrt
+pip install "hivla[server,client,torch]"      # or onnx / tensorrt
 ```
 
 The `echo` backend needs no extra and no checkpoint: it returns zero chunks,

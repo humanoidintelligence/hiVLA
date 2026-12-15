@@ -35,7 +35,7 @@ reports `stateful: true` in `/metadata`; see the
 1. **One environment per model.** Each model type pins its own torch /
    transformers / jax versions, and they conflict. Install the model type's own
    code by its instructions, then hiVLA into the same environment:
-   `pip install -e ".[server,client]"`.
+   `pip install "hivla[server,client]"`.
 2. **Check the config without loading weights:**
    `hivla inspect --config <path>`, with a file from the repository's
    [`examples/`](../../examples/README.md) or your own YAML.

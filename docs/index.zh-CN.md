@@ -30,8 +30,9 @@ hiVLA 通过网络部署视觉-语言-动作（VLA）模型。把它指向一个
 环境变量、权重）。能用 pip 装的它直接装，其余的打印出安装命令，见[入门](getting_started.zh-CN.md#用-hivla-setup-检查环境)。
 
 ```bash
-git clone https://github.com/humanoidintelligence/hiVLA.git && cd hiVLA
-pip install -e ".[server,client]"
+pip install 'hivla[server,client]'   # 从 PyPI 装
+# 从源码装: git clone https://github.com/humanoidintelligence/hiVLA.git && pip install -e './hiVLA[server,client]'
+git clone https://github.com/humanoidintelligence/hiVLA.git && cd hiVLA   # examples/ 里的示例配置在仓库里
 hivla setup <配置> --check   # 只检查：缺什么、怎么装；去掉 --check 就会装
 ```
 

@@ -28,7 +28,7 @@
 ## 通用流程
 
 1. **一个模型一个环境。** 每个模型类型锁定自己的 torch / transformers / jax 版本，而且互相冲突。按模型类型自己的
-   说明装好它的代码，再把 hiVLA 装进同一个环境：`pip install -e ".[server,client]"`。
+   说明装好它的代码，再把 hiVLA 装进同一个环境：`pip install "hivla[server,client]"`。
 2. **不加载权重先检查配置：** `hivla inspect --config <路径>`，用仓库 [`examples/`](../../examples/README.md) 里的文件，或你自己的 YAML。
 3. **启动服务。** 在模型的环境里运行 `hivla serve --config ...`。在任何装了 hiVLA 的其他环境里，也可以在
    配置里加一节 `launch.env`，再运行 `hivla launch --config ...`：它用那个环境的 Python 启动服务，等到

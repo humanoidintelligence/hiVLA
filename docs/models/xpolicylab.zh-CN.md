@@ -20,7 +20,7 @@ policy 在调用之间保留状态，所以这个模型类型是**有状态**的
 每个 policy 有自己的依赖。按 XPolicyLab 的说明装好它和该 policy 的依赖，再把 hiVLA 装进同一个环境：
 
 ```bash
-pip install -e <XPolicyLab> -e <hiVLA>"[server,client]"
+pip install -e <XPolicyLab> "hivla[server,client]"
 ```
 
 `demo_policy` 只需要 numpy，返回全零；不用权重和 GPU 就能把整条链路检查一遍。用 `hivla launch` 时，示例配置在

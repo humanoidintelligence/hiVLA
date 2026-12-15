@@ -22,7 +22,7 @@ hiVLA in the same environment. Keep it separate from an `openpi` environment:
 the two use different openpi packages.
 
 ```bash
-pip install -e <RLinf> -e <hiVLA>"[server,client]"
+pip install -e <RLinf> "hivla[server,client]"
 ```
 
 Two environment variables are required, and loading fails if either is unset:

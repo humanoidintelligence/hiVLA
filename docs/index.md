@@ -42,8 +42,9 @@ variables, weights). It pip-installs what it can and prints the command for the
 rest; see [Getting started](getting_started.md#check-an-environment-with-hivla-setup).
 
 ```bash
-git clone https://github.com/humanoidintelligence/hiVLA.git && cd hiVLA
-pip install -e ".[server,client]"
+pip install 'hivla[server,client]'   # from PyPI
+# from source: git clone https://github.com/humanoidintelligence/hiVLA.git && pip install -e './hiVLA[server,client]'
+git clone https://github.com/humanoidintelligence/hiVLA.git && cd hiVLA   # for the example configs in examples/
 hivla setup <config> --check   # what's missing, and how to get it; drop --check to install it
 ```
 

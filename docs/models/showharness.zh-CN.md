@@ -19,7 +19,7 @@ adapter 由 vLLM 加载，对外提供 OpenAI API，hiVLA 是客户端。hiVLA �
 hiVLA 这边只需要 `httpx` 和 Pillow：
 
 ```bash
-pip install -e ".[server,client,vision]"
+pip install "hivla[server,client,vision]"
 ```
 
 vLLM 服务要单独一个环境，里面的 vLLM 要支持对应的基座模型，还要用 Show-Harness 给这个模型的 chat template（Show-Harness 仓库里的 `models/chat_templates/qwen3_5_nothink.jinja` 或 `gemma4n.jinja`）。启动方式和 Show-Harness 的 `scripts/serve_vlm.sh` 一样：

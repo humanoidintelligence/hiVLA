@@ -50,7 +50,7 @@ hiVLA 提供的服务是 `observation → action chunk`。预处理（重命名�
 ## 快速开始
 
 ```bash
-pip install -e '.[server,client]'
+pip install "hivla[server,client]"
 hivla inspect --config examples/echo.yaml       # resolve the config, load no weights
 hivla serve   --config examples/echo.yaml       # HTTP + WebSocket on :8000
 ```

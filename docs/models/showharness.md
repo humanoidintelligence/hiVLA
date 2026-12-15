@@ -29,7 +29,7 @@ The model type is **stateful**. The last five moves are part of the prompt, so
 hiVLA needs `httpx` and Pillow:
 
 ```bash
-pip install -e ".[server,client,vision]"
+pip install "hivla[server,client,vision]"
 ```
 
 The vLLM server needs its own environment with a vLLM that supports the base

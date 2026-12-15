@@ -20,7 +20,7 @@ install it by its instructions, then hiVLA into the same environment:
 
 ```bash
 cd openpi && uv sync && source .venv/bin/activate
-pip install -e <hiVLA>"[server,client]"
+pip install "hivla[server,client]"
 ```
 
 Checkpoints are resolved through openpi's cache, so set `OPENPI_DATA_HOME`;

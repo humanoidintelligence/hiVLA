@@ -19,7 +19,7 @@ then add the Eagle backbone's `flash-attn` and hiVLA:
 ```bash
 conda activate gr00tn1d6                         # your GR00T environment
 pip install flash-attn --no-build-isolation
-pip install -e <hiVLA>"[server,client]"
+pip install "hivla[server,client]"
 ```
 
 The checkpoint's VLM backbone is gated on Hugging Face: request access to

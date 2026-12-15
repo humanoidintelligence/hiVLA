@@ -20,7 +20,7 @@ torch 2.6.0+cu124, transformers 4.57, flash-attn 2.7.4), plus hiVLA's server
 dependencies. Pin `typing_extensions` so they do not upgrade the env's copy:
 
 ```bash
-pip install -e <hiVLA>"[server,client]" "typing_extensions==4.15.0"
+pip install "hivla[server,client]" "typing_extensions==4.15.0"
 ```
 
 The backend also needs OpenCV (`cv2`), which StarVLA environments have.

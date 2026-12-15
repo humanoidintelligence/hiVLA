@@ -6,7 +6,7 @@
 
 [OpenMOSS Group](https://openmoss.ai) / [Shanghai Innovation Institute](https://www.sii.edu.cn/) / [Fudan University](https://www.fudan.edu.cn/en/)
 
-**English** | [简体中文](./README.zh-CN.md) · **Docs:** [Models](docs/models/README.md) · [Getting started](docs/getting_started.md) · [Architecture](docs/architecture.md) · [Performance](docs/performance.md) · [API reference](docs/api.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+**English** | [简体中文](./README.zh-CN.md) · **Docs:** [Models](docs/models/README.md) · [Getting started](docs/getting_started.md) · [Architecture](docs/architecture.md) · [Performance](docs/performance.md) · [API reference](docs/api.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [PyPI](https://pypi.org/project/hivla/)
 
 **Companions:** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiWBC](https://github.com/humanoidintelligence/hiWBC) · [hiTool](https://github.com/humanoidintelligence/hiTool) · [hiAgent](https://github.com/humanoidintelligence/hiAgent) · [hiUI](https://github.com/humanoidintelligence/hiUI)
 
@@ -179,8 +179,9 @@ environment variables, weights). It pip-installs what it can and prints the
 command for the rest; see [Getting started](docs/getting_started.md#check-an-environment-with-hivla-setup).
 
 ```bash
-git clone https://github.com/humanoidintelligence/hiVLA.git && cd hiVLA
-pip install -e ".[server,client]"
+pip install 'hivla[server,client]'   # from PyPI
+# from source: git clone https://github.com/humanoidintelligence/hiVLA.git && pip install -e './hiVLA[server,client]'
+git clone https://github.com/humanoidintelligence/hiVLA.git && cd hiVLA   # for the example configs in examples/
 hivla setup <config> --check   # what's missing, and how to get it; drop --check to install it
 ```
 

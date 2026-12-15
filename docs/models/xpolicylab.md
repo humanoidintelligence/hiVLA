@@ -28,7 +28,7 @@ Each policy has its own dependencies. Install XPolicyLab and the policy's
 requirements by its instructions, then hiVLA into the same environment:
 
 ```bash
-pip install -e <XPolicyLab> -e <hiVLA>"[server,client]"
+pip install -e <XPolicyLab> "hivla[server,client]"
 ```
 
 `demo_policy` needs only numpy and returns zeros; it checks the whole path

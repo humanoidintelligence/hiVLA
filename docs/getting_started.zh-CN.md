@@ -121,7 +121,7 @@ setup:
 git clone https://github.com/humanoidintelligence/hiVLA.git && cd hiVLA
 conda activate gr00tn1d6                              # your GR00T environment
 pip install flash-attn --no-build-isolation          # the Eagle backbone needs it
-pip install -e ".[server,client]"
+pip install 'hivla[server,client]'
 ```
 
 **2. 从 Hugging Face 下载 checkpoint。** GR00T 的 VLM backbone 需要申请权限，所以先在

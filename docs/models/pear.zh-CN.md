@@ -10,7 +10,7 @@
 
 ## 环境
 
-hiVLA 这边需要 `httpx` 和 Pillow（`pip install -e ".[server,client,vision]"`）。vLLM 服务需要放得下 27B 模型的 GPU（光 BF16 权重就约 55 GB）。下面是 PEAR `pear/models/qwen3_5/deploy.yaml` 的主要设置，去掉了 DFlash draft 和它自己的 kernel：
+hiVLA 这边需要 `httpx` 和 Pillow（`pip install "hivla[server,client,vision]"`）。vLLM 服务需要放得下 27B 模型的 GPU（光 BF16 权重就约 55 GB）。下面是 PEAR `pear/models/qwen3_5/deploy.yaml` 的主要设置，去掉了 DFlash draft 和它自己的 kernel：
 
 ```bash
 vllm serve mit-han-lab/Qwen3.8-27B-PEAR --port 8002 --reasoning-parser qwen3 \

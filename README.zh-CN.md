@@ -6,7 +6,7 @@
 
 [OpenMOSS](https://openmoss.ai) / [上海创智学院](https://www.sii.edu.cn/) / [复旦大学](https://www.fudan.edu.cn/)
 
-[English](./README.md) | **简体中文** · **文档：** [模型](docs/models/README.zh-CN.md) · [入门](docs/getting_started.zh-CN.md) · [架构](docs/architecture.zh-CN.md) · [性能](docs/performance.zh-CN.md) · [API 参考](docs/api.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md) · [贡献指南](CONTRIBUTING.md)
+[English](./README.md) | **简体中文** · **文档：** [模型](docs/models/README.zh-CN.md) · [入门](docs/getting_started.zh-CN.md) · [架构](docs/architecture.zh-CN.md) · [性能](docs/performance.zh-CN.md) · [API 参考](docs/api.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md) · [贡献指南](CONTRIBUTING.md) · [PyPI](https://pypi.org/project/hivla/)
 
 **配套项目：** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiWBC](https://github.com/humanoidintelligence/hiWBC) · [hiTool](https://github.com/humanoidintelligence/hiTool) · [hiAgent](https://github.com/humanoidintelligence/hiAgent) · [hiUI](https://github.com/humanoidintelligence/hiUI)
 
@@ -164,8 +164,9 @@ hiVLA/
 环境变量、权重）。能用 pip 装的它直接装，其余的打印出安装命令，见[入门](docs/getting_started.zh-CN.md#用-hivla-setup-检查环境)。
 
 ```bash
-git clone https://github.com/humanoidintelligence/hiVLA.git && cd hiVLA
-pip install -e ".[server,client]"
+pip install 'hivla[server,client]'   # 从 PyPI 装
+# 从源码装：git clone https://github.com/humanoidintelligence/hiVLA.git && pip install -e './hiVLA[server,client]'
+git clone https://github.com/humanoidintelligence/hiVLA.git && cd hiVLA   # examples/ 里的示例配置在仓库里
 hivla setup <配置> --check   # 只检查：缺什么、怎么装；去掉 --check 就会装
 ```
 

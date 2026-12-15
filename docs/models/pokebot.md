@@ -20,7 +20,7 @@ the RoboAPI session, and the first request after it opens a new one.
 The model type needs `httpx` and Pillow, nothing else:
 
 ```bash
-pip install -e ".[server,client,vision]"
+pip install "hivla[server,client,vision]"
 export POKEBOT_API_KEY=sk-...    # Developer Console: https://platform.pokebot.com
 ```
 

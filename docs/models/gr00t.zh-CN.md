@@ -16,7 +16,7 @@
 ```bash
 conda activate gr00tn1d6                         # your GR00T environment
 pip install flash-attn --no-build-isolation
-pip install -e <hiVLA>"[server,client]"
+pip install "hivla[server,client]"
 ```
 
 checkpoint 的 VLM backbone 在 Hugging Face 上需要申请权限：在

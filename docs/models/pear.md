@@ -20,7 +20,7 @@ a new one, and the server serves one session at a time.
 
 ## Environment
 
-hiVLA needs `httpx` and Pillow (`pip install -e ".[server,client,vision]"`).
+hiVLA needs `httpx` and Pillow (`pip install "hivla[server,client,vision]"`).
 The vLLM server needs a GPU that holds a 27B model (BF16 weights alone are
 about 55 GB). These are the main settings of PEAR's
 `pear/models/qwen3_5/deploy.yaml`, without its DFlash draft and custom

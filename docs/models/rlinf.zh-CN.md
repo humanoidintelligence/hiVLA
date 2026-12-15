@@ -17,7 +17,7 @@ rlinf-transformer-openpi 4.53.2），照 RLinf 的 `requirements/install.sh` 为
 装进同一个环境。它和 `openpi` 环境要分开：两边用的 openpi 包不同。
 
 ```bash
-pip install -e <RLinf> -e <hiVLA>"[server,client]"
+pip install -e <RLinf> "hivla[server,client]"
 ```
 
 需要两个环境变量，缺一个加载就失败：`RLINF_CKPT`（checkpoint 目录）和 `OPENPI_DATA_HOME`（PaliGemma

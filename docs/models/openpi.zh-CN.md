@@ -17,7 +17,7 @@ openpi 在 `uv.lock` 里锁定了自己的 Python（3.11）和 jax / torch 版�
 
 ```bash
 cd openpi && uv sync && source .venv/bin/activate
-pip install -e <hiVLA>"[server,client]"
+pip install "hivla[server,client]"
 ```
 
 checkpoint 经 openpi 的缓存解析，所以要设置 `OPENPI_DATA_HOME`；`examples/openpi/pi05_libero.yaml` 从它读取
